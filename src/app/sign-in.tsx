@@ -88,7 +88,7 @@ export default function SignIn() {
       <FadeIn key={step} style={{ gap: 10 }}>
         <Text style={styles.title}>{step === 'email' ? 'Join Sanchari.' : 'Check your email.'}</Text>
         <Text style={styles.sub}>
-          {step === 'email' ? 'We’ll email you a 6-digit code. No password to remember.' : <>We sent a code to <Text style={{ fontFamily: F.bodyBold, color: C.ink }}>{email.trim()}</Text>. It can take a minute to arrive.</>}
+          {step === 'email' ? 'We’ll email you a sign-in link. No password to remember.' : <>We sent a sign-in link to <Text style={{ fontFamily: F.bodyBold, color: C.ink }}>{email.trim()}</Text>. Open it on this device and tap <Text style={{ fontFamily: F.bodyBold, color: C.ink }}>Log In</Text>. If your email has a code instead, enter it below.</>}
         </Text>
       </FadeIn>
 
