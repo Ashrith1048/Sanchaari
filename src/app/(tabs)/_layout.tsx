@@ -1,7 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import { Redirect, Tabs } from 'expo-router';
 import React, { useEffect, useRef } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { MAX_W, ND, type IconName } from '@/components/ui';
 import { useStore } from '@/lib/store';
@@ -47,9 +47,12 @@ function TabIcon({ on, children }: { on: boolean; children: React.ReactNode }) {
 }
 
 export default function TabsLayout() {
-  const { ready, signedIn, profile } = useStore();
-  if (ready && !signedIn) return <Redirect href="/" />;
-  if (ready && !profile) return <Redirect href="/onboarding" />;
+  const { ready, signedIn, profile, profileLoading } = useStore();
+  if (!ready || (signedIn && profileLoading && !profile)) {
+    return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg }}><ActivityIndicator color={C.ink} accessibilityLabel="Loading" /></View>;
+  }
+  if (!signedIn) return <Redirect href="/" />;
+  if (!profile) return <Redirect href="/onboarding" />;
   return (
     <Tabs tabBar={(p) => <TabBar {...p} />} screenOptions={{ headerShown: false, animation: 'shift', sceneStyle: { backgroundColor: C.bg } }}>
       <Tabs.Screen name="explore" options={{ title: 'Trips' }} />
@@ -64,7 +67,7 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 12, alignItems: 'center' },
   bar: { flexDirection: 'row', width: '100%', maxWidth: MAX_W - 24, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 26, paddingVertical: 8, borderWidth: 1, borderColor: C.line },
-  item: { flex: 1, alignItems: 'center', gap: 3 },
+  item: { flex: 1, alignItems: 'center', gap: 3, minHeight: 48, justifyContent: 'center' },
   iconWrap: { width: 44, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   iconOn: { backgroundColor: C.ink, borderRadius: 15 },
   label: { fontFamily: F.bodySemi, fontSize: 10.5, color: C.muted },

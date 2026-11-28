@@ -2,14 +2,14 @@ import Feather from '@expo/vector-icons/Feather';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Art } from '@/components/Art';
 import { SignUpWall } from '@/components/SignUpWall';
 import { Masonry, shortDates } from '@/components/TripCard';
 import { Avatar, Button, Chip, FadeIn, H3, Logo, ND, Press, Row, Verified, type IconName } from '@/components/ui';
-import { REVIEWS, TRAVELLERS, TRIPS, VIBES, rupees, travellerById } from '@/data/sample';
+import { REVIEWS, TRAVELLERS, VIBES, rupees, travellerById } from '@/data/sample';
 import { useStore } from '@/lib/store';
 import { C, F, R, S, SH, artFor } from '@/theme';
 
@@ -60,12 +60,14 @@ function DriftColumn({ items, delay, w }: { items: readonly { d: string; h: numb
 }
 
 export default function Landing() {
-  const { signedIn, profile, tripViews, ready } = useStore();
+  const { signedIn, profile, tripViews, ready, profileLoading, trips: allTrips, showingSamples } = useStore();
   const { width } = useWindowDimensions();
   const scrollRef = useRef<{ scrollTo: (o: { y: number; animated: boolean }) => void } | null>(null);
   const tripsY = useRef(0);
+  const safetyY = useRef(0);
   const [vibe, setVibe] = useState('Misty hills');
-  if (ready && signedIn) return <Redirect href={profile ? '/explore' : '/onboarding'} />;
+  if (ready && signedIn && !profileLoading) return <Redirect href={profile ? '/explore' : '/onboarding'} />;
+  const TRIPS = allTrips.filter((t) => t.status !== 'draft');
 
   const wide = width >= 900;
   const mid = width >= 640;
@@ -73,6 +75,11 @@ export default function Landing() {
   const colW = Math.min(1120, width) - pad * 2;
   const heroSize = wide ? 88 : mid ? 64 : 50;
   const goTrips = () => scrollRef.current?.scrollTo({ y: tripsY.current - 10, animated: true });
+  const goSafety = () => scrollRef.current?.scrollTo({ y: safetyY.current - 10, animated: true });
+  const FOOT: [string, () => void][] = [
+    ['About and contact', () => router.push('/help')], ['Safety', () => router.push('/guidelines')], ['Host a trip', () => router.push('/post-trip')],
+    ['Community guidelines', () => router.push('/guidelines')], ['Privacy', () => router.push('/privacy')], ['Terms', () => router.push('/terms')],
+  ];
   const vibeDests = VIBE_MATCH[vibe] ?? [];
   const vibeTrips = TRIPS.filter((t) => (t.vibes ?? []).includes(vibe) || vibeDests.includes(t.dest)).slice(0, 3);
   const hosts = ['karthik', 'rohan', 'sana', 'arjun', 'meera'].map(travellerById);
@@ -87,9 +94,11 @@ export default function Landing() {
           <View style={[section, styles.header]}>
             <Logo size={26} />
             <Row style={{ gap: wide ? 28 : 14 }}>
-              {wide ? ['Trips', 'Safety', 'Host a trip'].map((l) => <Text key={l} style={styles.nav} onPress={l === 'Trips' ? goTrips : () => router.push('/sign-in')}>{l}</Text>) : null}
-              <Text style={styles.nav} onPress={() => router.push('/sign-in')} accessibilityRole="link">Log in</Text>
-              <Button title="Sign up" size="sm" onPress={() => router.push('/sign-in')} style={{ minHeight: 36 }} />
+              {wide ? ([['Trips', goTrips], ['Safety', goSafety], ['Host a trip', () => router.push('/post-trip')]] as [string, () => void][]).map(([l, fn]) => (
+                <Pressable key={l} onPress={fn} accessibilityRole="link" style={styles.navBox}><Text style={styles.nav}>{l}</Text></Pressable>
+              )) : null}
+              <Pressable onPress={() => router.push('/sign-in')} accessibilityRole="link" style={styles.navBox} testID="login"><Text style={styles.nav}>Log in</Text></Pressable>
+              <Button title="Sign up" size="sm" onPress={() => router.push('/sign-in')} style={{ minHeight: 44 }} testID="signup" />
             </Row>
           </View>
         </SafeAreaView>
@@ -210,11 +219,11 @@ export default function Landing() {
           <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
             <View style={{ flex: 1 }}>
               <Text style={styles.h2}>Leaving soon.</Text>
-              <Text style={styles.sub}>December and January weekends, {TRIPS.length} trips.</Text>
+              <Text style={styles.sub}>{TRIPS.length} trip{TRIPS.length === 1 ? '' : 's'} leaving from Bengaluru.</Text>
             </View>
           </Row>
           <Masonry trips={TRIPS} columns={wide ? 4 : mid ? 3 : 2} />
-          <Text style={[styles.sub, { textAlign: 'center', fontSize: 13 }]}>Sample trips for the preview. Prices are per person, paid to the host by UPI.</Text>
+          <Text style={[styles.sub, { textAlign: 'center', fontSize: 13 }]}>{showingSamples ? 'Trips marked “Sample trip” show how Sanchari works. ' : ''}Prices are per person, paid to the host by UPI.</Text>
         </View>
 
         {/* Hosts */}
@@ -233,7 +242,7 @@ export default function Landing() {
                     <Text style={styles.personHandle} numberOfLines={1}>@{h.handle}</Text>
                     <Text style={styles.personHandle} numberOfLines={1}>★ {rating.toFixed(1)} · {h.level}</Text>
                   </View>
-                  <Button title="Send request" kind="outline" size="sm" onPress={() => router.push('/sign-in')} style={{ minHeight: 34, paddingHorizontal: 12 }} />
+                  <Button title="Send request" kind="outline" size="sm" onPress={() => router.push('/sign-in')} style={{ minHeight: 44, paddingHorizontal: 12 }} />
                 </View>
               );
             })}
@@ -261,7 +270,7 @@ export default function Landing() {
         </View>
 
         {/* Safety */}
-        <View style={[section, styles.block]}>
+        <View style={[section, styles.block]} onLayout={(e) => { safetyY.current = e.nativeEvent.layout.y; }}>
           <View style={[styles.safety, wide && { flexDirection: 'row', alignItems: 'center' }]}>
             <View style={styles.sosArt}>
               {[120, 90, 60].map((s, i) => <View key={s} style={[styles.sosRing, { width: s, height: s, borderRadius: s / 2, opacity: 0.18 + i * 0.22 }]} />)}
@@ -269,7 +278,7 @@ export default function Landing() {
             </View>
             <View style={{ flex: 1, gap: 12 }}>
               <Text style={[styles.h2, { color: C.white }]}>Safety is built in.</Text>
-              {['Hold SOS for 3 seconds to alert your contacts, the trip group and our team', 'No internet? It dials 112 for you', 'Emergency contacts on every profile (coming soon)', 'Report or block anyone, any time'].map((x) => (
+              {['Every new host’s first trip is checked by a person before it goes public', 'Profiles are private until you accept a request', 'Report or block anyone, any time. Reports go to a person on the team', 'In an emergency, call 112. A one-tap trip SOS is being built next'].map((x) => (
                 <Row key={x} style={{ alignItems: 'flex-start', gap: 10 }}><Feather name="check" size={16} color="#9FD8C2" style={{ marginTop: 2 }} /><Text style={styles.safetyText}>{x}</Text></Row>
               ))}
             </View>
@@ -290,7 +299,7 @@ export default function Landing() {
           <View style={[section, { gap: 20 }]}>
             <Logo size={24} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 22, rowGap: 10 }}>
-              {['About', 'Safety', 'Host a trip', 'Community guidelines', 'Privacy', 'Terms'].map((l) => <Text key={l} style={styles.footLink}>{l}</Text>)}
+              {FOOT.map(([l, fn]) => <Pressable key={l} onPress={fn} accessibilityRole="link" style={styles.footBox}><Text style={styles.footLink}>{l}</Text></Pressable>)}
             </View>
             <Text style={styles.footSmall}>Made in Bengaluru for weekend travellers. 18+ only. © 2026 Sanchari.</Text>
           </View>
@@ -346,6 +355,8 @@ const styles = StyleSheet.create({
   sosCore: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#E5483B', alignItems: 'center', justifyContent: 'center' },
   sosText: { fontFamily: F.display, color: C.white, fontSize: 13, letterSpacing: 0.5 },
   safetyText: { fontFamily: F.body, fontSize: 15, lineHeight: 22, color: '#E7E4DF', flex: 1 },
+  navBox: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
+  footBox: { minHeight: 44, justifyContent: 'center' },
   footer: { marginTop: 24, paddingTop: 32, paddingBottom: 48, borderTopWidth: 1, borderTopColor: C.line },
   footLink: { fontFamily: F.bodySemi, fontSize: 14, color: C.ink },
   footSmall: { fontFamily: F.body, fontSize: 12.5, color: C.muted },
