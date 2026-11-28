@@ -1,7 +1,7 @@
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import React, { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Art } from '@/components/Art';
 import { Button, FadeIn, Field, IconButton, Logo, Muted, Row, Screen } from '@/components/ui';
@@ -47,7 +47,11 @@ export default function SignIn() {
     if (!validEmail) return setError('Enter a valid email address.');
     if (!supabaseConfigured) { setStep('code'); return; }
     setBusy(true);
-    const { error: e } = await supabase!.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true } });
+    const { error: e } = await supabase!.auth.signInWithOtp({ email: email.trim(), options: {
+      shouldCreateUser: true,
+      // On web, the button in the email brings people back to this site and signs them in.
+      emailRedirectTo: Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : undefined,
+    } });
     setBusy(false);
     if (e) return setError(e.message.includes('rate') ? 'Too many codes sent. Wait a few minutes and try again.' : e.message);
     setStep('code');
