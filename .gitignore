@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# Supabase keys (set these in Vercel project settings)
+.env
