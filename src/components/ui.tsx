@@ -2,7 +2,7 @@ import Feather from '@expo/vector-icons/Feather';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Animated, Easing, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
   type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,14 +16,14 @@ export type IconName = React.ComponentProps<typeof Feather>['name'];
 
 // ---------- Layout ------------------------------------------------------------------------------
 
-export function Screen({ children, scroll = true, style, tabs, edges = ['top', 'left', 'right'], bg = C.bg, maxWidth = MAX_W }: {
-  children: React.ReactNode; scroll?: boolean; style?: ViewStyle | ViewStyle[]; tabs?: boolean; edges?: ('top' | 'left' | 'right' | 'bottom')[]; bg?: string; maxWidth?: number;
+export function Screen({ children, scroll = true, style, tabs, edges = ['top', 'left', 'right'], bg = C.bg, maxWidth = MAX_W, refreshControl }: {
+  children: React.ReactNode; scroll?: boolean; style?: ViewStyle | ViewStyle[]; tabs?: boolean; edges?: ('top' | 'left' | 'right' | 'bottom')[]; bg?: string; maxWidth?: number; refreshControl?: React.ReactElement<any>;
 }) {
   const inner = <View style={[styles.inner, { maxWidth }, style]}>{children}</View>;
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: bg }]} edges={edges}>
       {scroll
-        ? <ScrollView contentContainerStyle={[styles.scroll, tabs && { paddingBottom: 120 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{inner}</ScrollView>
+        ? <ScrollView contentContainerStyle={[styles.scroll, tabs && { paddingBottom: 120 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" refreshControl={refreshControl as any}>{inner}</ScrollView>
         : inner}
     </SafeAreaView>
   );
@@ -87,9 +87,9 @@ export function Skeleton({ h = 16, w = '100%', r = R.sm, style }: { h?: number; 
 // ---------- Controls ----------------------------------------------------------------------------
 
 type BtnKind = 'primary' | 'outline' | 'ghost' | 'accent' | 'danger' | 'light' | 'gold' | 'green';
-export function Button({ title, onPress, kind = 'primary', disabled, loading, style, icon, iconRight, size = 'md', testID }: {
+export function Button({ title, onPress, kind = 'primary', disabled, loading, style, icon, iconRight, size = 'md', testID, accessibilityLabel }: {
   title: string; onPress?: () => void; kind?: BtnKind; disabled?: boolean; loading?: boolean; style?: ViewStyle | ViewStyle[];
-  icon?: IconName | React.ReactNode; iconRight?: IconName; size?: 'sm' | 'md' | 'lg'; testID?: string;
+  icon?: IconName | React.ReactNode; iconRight?: IconName; size?: 'sm' | 'md' | 'lg'; testID?: string; accessibilityLabel?: string;
 }) {
   const k = kind === 'gold' ? 'primary' : kind === 'green' ? 'accent' : kind;
   const bg = { primary: C.ink, outline: 'transparent', ghost: 'transparent', accent: C.accent, danger: C.dangerSoft, light: C.white }[k];
@@ -97,7 +97,7 @@ export function Button({ title, onPress, kind = 'primary', disabled, loading, st
   const h = size === 'sm' ? 38 : size === 'lg' ? 56 : 50;
   const ic = typeof icon === 'string' ? <Feather name={icon as IconName} size={size === 'sm' ? 15 : 17} color={fg} /> : icon;
   return (
-    <Press accessibilityRole="button" accessibilityState={{ disabled: !!(disabled || loading) }} testID={testID} onPress={onPress} disabled={disabled || loading}
+    <Press accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }} testID={testID} onPress={onPress} disabled={disabled || loading}
       style={[styles.btn, { backgroundColor: bg, minHeight: h, paddingHorizontal: size === 'sm' ? 16 : 22, opacity: disabled ? 0.38 : 1 },
         k === 'outline' && styles.btnOutline, style]}>
       {loading ? <ActivityIndicator color={fg} /> : (
@@ -111,10 +111,10 @@ export function Button({ title, onPress, kind = 'primary', disabled, loading, st
   );
 }
 
-export function IconButton({ name, onPress, label, tone = 'light', size = 40, style }: { name: IconName; onPress?: () => void; label: string; tone?: 'light' | 'dark' | 'plain'; size?: number; style?: ViewStyle }) {
+export function IconButton({ name, onPress, label, tone = 'light', size = 44, style }: { name: IconName; onPress?: () => void; label: string; tone?: 'light' | 'dark' | 'plain'; size?: number; style?: ViewStyle }) {
   const bg = tone === 'dark' ? C.ink : tone === 'plain' ? 'transparent' : C.white;
   return (
-    <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} scaleTo={0.9}
+    <Press accessibilityRole="button" accessibilityLabel={label} onPress={onPress} scaleTo={0.9} hitSlop={size < 44 ? (44 - size) / 2 : undefined}
       style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }, tone === 'light' && SH.sm, tone === 'plain' && { borderWidth: 1, borderColor: C.line }, style ?? {}]}>
       <Feather name={name} size={size * 0.45} color={tone === 'dark' ? C.white : C.ink} />
     </Press>
@@ -123,7 +123,7 @@ export function IconButton({ name, onPress, label, tone = 'light', size = 40, st
 
 export function Chip({ label, on, onPress, small, dot, icon, count }: { label: string; on?: boolean; onPress?: () => void; small?: boolean; dot?: string; icon?: IconName; count?: number }) {
   return (
-    <Press accessibilityRole="button" accessibilityState={{ selected: !!on }} onPress={onPress} scaleTo={0.95}
+    <Press accessibilityRole="button" accessibilityState={{ selected: !!on }} onPress={onPress} scaleTo={0.95} hitSlop={small ? { top: 6, bottom: 6, left: 2, right: 2 } : { top: 3, bottom: 3 }}
       style={[styles.chip, small && styles.chipSm, on && styles.chipOn]}>
       {dot ? <View style={[styles.dot, { backgroundColor: dot }]} /> : null}
       {icon ? <Feather name={icon} size={13} color={on ? C.white : C.inkSoft} /> : null}
@@ -216,16 +216,20 @@ export function Ring({ value, size = 64, stroke = 5, color = C.accent, track = C
 
 // ---------- People ------------------------------------------------------------------------------
 
-/** Grayscale initials avatar with a fine ring. `color` is accepted for older call sites and ignored. */
-export function Avatar({ name, size = 44, ring = true, active }: { name: string; color?: string; size?: number; ring?: boolean | string; active?: boolean }) {
+/** Grayscale initials avatar with a fine ring, or the person's uploaded photo when there is one. `color` is ignored. */
+export function Avatar({ name, size = 44, ring = true, active, uri }: { name: string; color?: string; size?: number; ring?: boolean | string; active?: boolean; uri?: string }) {
   const initials = (name || '?').trim().split(/\s+/).map((x) => x[0]).join('').slice(0, 2).toUpperCase();
   const tones = ['#E9E6E1', '#DEDAD3', '#D3CEC6', '#E4E1DC', '#CBC6BE'];
-  const bg = tones[(name.charCodeAt(0) + (name.charCodeAt(1) || 0)) % tones.length];
+  const bg = tones[((name || '?').charCodeAt(0) + ((name || '?').charCodeAt(1) || 0)) % tones.length];
   const gap = size > 60 ? 3 : 2;
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [uri]);
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, padding: ring ? gap : 0, borderWidth: ring ? 1 : 0, borderColor: active ? C.accent : C.ink }}>
-      <View style={{ flex: 1, borderRadius: size, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ color: C.ink, fontFamily: F.bodyBold, fontSize: size * 0.34, letterSpacing: -0.5 }}>{initials}</Text>
+      <View style={{ flex: 1, borderRadius: size, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+        {uri && !failed
+          ? <Image source={{ uri }} style={{ width: '100%', height: '100%' }} resizeMode="cover" onError={() => setFailed(true)} accessibilityLabel={`Photo of ${name}`} />
+          : <Text style={{ color: C.ink, fontFamily: F.bodyBold, fontSize: size * 0.34, letterSpacing: -0.5 }}>{initials}</Text>}
       </View>
     </View>
   );
@@ -280,6 +284,33 @@ export function Logo({ size = 28, dark = true, word = true }: { size?: number; d
   );
 }
 
+/** Inline status line for results and errors next to the button that caused them. */
+export function Notice({ text, tone = 'ok', style }: { text: string; tone?: 'ok' | 'error' | 'info'; style?: ViewStyle }) {
+  if (!text) return null;
+  const bg = tone === 'error' ? C.dangerSoft : tone === 'info' ? C.surface2 : C.accentSoft;
+  const fg = tone === 'error' ? C.danger : tone === 'info' ? C.inkSoft : C.accentInk;
+  return (
+    <FadeIn y={4}>
+      <View style={[styles.notice, { backgroundColor: bg }, style]} accessibilityLiveRegion="polite" accessibilityRole={tone === 'error' ? 'alert' : undefined}>
+        <Feather name={tone === 'error' ? 'alert-circle' : tone === 'info' ? 'info' : 'check-circle'} size={16} color={fg} style={{ marginTop: 2 }} />
+        <Text style={[styles.noticeText, { color: fg }]}>{text}</Text>
+      </View>
+    </FadeIn>
+  );
+}
+
+/** Retry card for lists that failed to load (offline, server down). */
+export function LoadError({ text, onRetry, busy }: { text: string; onRetry: () => void; busy?: boolean }) {
+  return (
+    <View style={[styles.empty, { borderStyle: 'solid', borderColor: C.line, backgroundColor: C.white }]}>
+      <Feather name="wifi-off" size={20} color={C.ink} />
+      <H3 style={{ textAlign: 'center' }}>Couldn’t load this</H3>
+      <Muted style={{ textAlign: 'center', maxWidth: 300 }}>{text}</Muted>
+      <Button title="Try again" kind="outline" size="sm" icon="refresh-cw" onPress={onRetry} loading={busy} style={{ marginTop: 6 }} />
+    </View>
+  );
+}
+
 // ---------- Blocks ------------------------------------------------------------------------------
 
 export function SectionHead({ title, sub, action, onAction }: { title: string; sub?: string; action?: string; onAction?: () => void }) {
@@ -289,7 +320,7 @@ export function SectionHead({ title, sub, action, onAction }: { title: string; s
         <H2>{title}</H2>
         {sub ? <Muted>{sub}</Muted> : null}
       </View>
-      {action ? <Text onPress={onAction} style={styles.action} accessibilityRole="button">{action}</Text> : null}
+      {action ? <Text onPress={onAction} style={[styles.action, { minHeight: 44, textAlignVertical: 'center' }]} accessibilityRole="button">{action}</Text> : null}
     </Row>
   );
 }
@@ -339,10 +370,12 @@ export function Sheet({ visible, onClose, children }: { visible: boolean; onClos
   useEffect(() => { if (visible) { v.setValue(0); Animated.spring(v, { toValue: 1, useNativeDriver: ND, speed: 16, bounciness: 2 }).start(); } }, [visible, v]);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" />
+      <Pressable style={styles.scrim} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button" />
       <Animated.View style={[styles.sheet, { paddingBottom: S.xl + insets.bottom, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [500, 0] }) }] }]}>
         <View style={styles.grab} />
-        {children}
+        <ScrollView style={{ maxHeight: 640 }} contentContainerStyle={{ gap: S.lg, paddingBottom: 4 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          {children}
+        </ScrollView>
       </Animated.View>
     </Modal>
   );
@@ -386,6 +419,8 @@ const styles = StyleSheet.create({
   acc: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.lineStrong },
   accHead: { flexDirection: 'row', alignItems: 'center', paddingVertical: 18 },
   accTitle: { fontFamily: F.bodySemi, fontSize: 15.5, color: C.ink },
+  notice: { flexDirection: 'row', gap: 10, borderRadius: R.md, padding: 13, alignItems: 'flex-start' },
+  noticeText: { fontFamily: F.bodyMed, fontSize: 14, lineHeight: 20, flex: 1 },
   scrim: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.overlay },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxWidth: MAX_W, width: '100%', alignSelf: 'center', backgroundColor: C.bg, borderTopLeftRadius: R.xl, borderTopRightRadius: R.xl, paddingHorizontal: 22, paddingTop: 10, gap: S.lg },
   grab: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: C.lineStrong, marginBottom: 4 },
