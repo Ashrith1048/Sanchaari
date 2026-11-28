@@ -54,6 +54,8 @@ type Store = {
   block: (id: string) => void;
   interests: string[];
   sendTripInterest: (tripId: string) => void;
+  saved: string[]; // saved trips, shown as the "Saved" collection
+  toggleSave: (tripId: string) => void;
   signOut: () => Promise<void>;
   setDemoUser: (email: string) => void;
 };
@@ -64,14 +66,14 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 type Persisted = {
   profile: MyProfile | null; tripViews: string[]; requests: Record<string, RequestState>; incoming: string[];
-  sent: { day: string; count: number }; blocked: string[]; interests: string[]; demoUser: string | null;
+  sent: { day: string; count: number }; blocked: string[]; interests: string[]; demoUser: string | null; saved: string[];
 };
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [p, setP] = useState<Persisted>({
-    profile: null, tripViews: [], requests: {}, incoming: ['kavya', 'divya'], sent: { day: today(), count: 0 }, blocked: [], interests: [], demoUser: null,
+    profile: null, tripViews: [], requests: {}, incoming: ['kavya', 'divya'], sent: { day: today(), count: 0 }, blocked: [], interests: [], demoUser: null, saved: [],
   });
 
   useEffect(() => {
@@ -121,6 +123,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     block: (id) => update((c) => ({ ...c, blocked: [...new Set([...c.blocked, id])], requests: { ...c.requests, [id]: 'none' }, incoming: c.incoming.filter((x) => x !== id) })),
     interests: p.interests,
     sendTripInterest: (tripId) => update((c) => (c.interests.includes(tripId) ? c : { ...c, interests: [...c.interests, tripId] })),
+    saved: p.saved ?? [],
+    toggleSave: (tripId) => update((c) => { const cur = c.saved ?? []; return { ...c, saved: cur.includes(tripId) ? cur.filter((x) => x !== tripId) : [...cur, tripId] }; }),
     signOut: async () => { await supabase?.auth.signOut(); update((c) => ({ ...c, demoUser: null })); },
     setDemoUser: (email) => update((c) => ({ ...c, demoUser: email })),
   }), [ready, session, p, sentToday, update]);

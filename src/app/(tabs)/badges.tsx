@@ -1,12 +1,20 @@
 import Feather from '@expo/vector-icons/Feather';
-import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Card, Eyebrow, H2, H3, Muted, Row, Screen } from '@/components/ui';
+import { Stamp, StampLabel } from '@/components/Stamp';
+import { FadeIn, Meter, Ring, Row, Screen } from '@/components/ui';
 import { LEVELS, LOCATION_BADGES } from '@/data/sample';
 import { useStore } from '@/lib/store';
-import { C, F, R, S } from '@/theme';
+import { C, F, R, SH } from '@/theme';
+
+const XP_STEPS = [0, 300, 800, 1600];
+const MILESTONES = [
+  { id: 'First trip', sub: 'Finish your first trip', icon: 'flag' },
+  { id: '1,000 km', sub: 'Travel 1,000 km with Sanchari', icon: 'navigation' },
+  { id: '5,000 km', sub: 'Travel 5,000 km', icon: 'navigation' },
+  { id: 'Verified Rider', sub: 'Add a bike and ride a trip', icon: 'zap' },
+] as const;
 
 // Spec section 8. Badges are earned after a trip: location check, or a photo at the spot reviewed by the team.
 export default function Badges() {
@@ -17,7 +25,9 @@ export default function Badges() {
   const next = LEVELS[levelIdx + 1];
   const earned = new Set(profile.pastPlaces); // preview: places you've been count as earned
   const shown = profile.shownBadges;
-
+  const earnedCount = LOCATION_BADGES.filter((b) => earned.has(b.id)).length;
+  const xp = 60 + earnedCount * 40 + profile.prompts.length * 10 + (profile.bio ? 20 : 0);
+  const nextXp = XP_STEPS[levelIdx + 1] ?? XP_STEPS[levelIdx];
   const toggleShown = (id: string) => {
     if (!earned.has(id)) return;
     const nextShown = shown.includes(id) ? shown.filter((x) => x !== id) : shown.length >= 3 ? shown : [...shown, id];
@@ -25,60 +35,113 @@ export default function Badges() {
   };
 
   return (
-    <Screen style={{ paddingTop: S.lg }}>
-      <View style={{ gap: 4 }}><Eyebrow>Your travel passport</Eyebrow><H2>Badges and levels</H2></View>
+    <Screen tabs style={{ paddingTop: 12, gap: 22 }}>
+      <View style={{ gap: 4 }}>
+        <Text style={styles.hi}>Your travel passport</Text>
+        <Text style={styles.title}>Badges.</Text>
+      </View>
 
-      <LinearGradient colors={['#2A1F06', '#141A19']} style={styles.level}>
-        <Eyebrow style={{ color: C.gold }}>Current level</Eyebrow>
-        <Text style={styles.levelName}>{LEVELS[levelIdx].name}</Text>
-        {next ? (
-          <>
-            <View style={styles.track}><View style={[styles.fill, { width: `${Math.min(100, (tripsDone / next.trips) * 100)}%` }]} /></View>
-            <Muted>{next.trips - tripsDone} completed trips and {next.reviews - reviews} good reviews to reach {next.name}. Unlocks: {next.perk.toLowerCase()}.</Muted>
-          </>
-        ) : null}
-        <Row style={{ marginTop: S.sm, gap: S.sm }}>
-          {LEVELS.map((l, i) => <View key={l.name} style={[styles.step, i <= levelIdx && { backgroundColor: C.gold }]}><Text style={[styles.stepText, i <= levelIdx && { color: C.goldInk }]}>{l.name}</Text></View>)}
-        </Row>
-      </LinearGradient>
+      {/* Level card */}
+      <FadeIn>
+        <View style={[styles.level, SH.md]}>
+          <Row style={{ gap: 18 }}>
+            <Ring value={xp / nextXp} size={112} stroke={8} color={C.accent} track={C.surface2}>
+              <Text style={styles.xp}>{xp}</Text>
+              <Text style={styles.xpLabel}>of {nextXp} XP</Text>
+            </Ring>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={styles.kicker}>Current level</Text>
+              <Text style={styles.levelName}>{LEVELS[levelIdx].name}</Text>
+              {next ? <Text style={styles.small}>{nextXp - xp} XP, {next.trips - tripsDone} trips and {next.reviews - reviews} reviews to {next.name}</Text> : null}
+            </View>
+          </Row>
+          {/* Level path */}
+          <View style={styles.path}>
+            <View style={styles.pathLine} />
+            <Meter value={(levelIdx + xp / nextXp) / (LEVELS.length - 1)} color={C.ink} track="transparent" h={2} style={styles.pathFill} />
+            {LEVELS.map((l, i) => (
+              <View key={l.name} style={styles.pathStop}>
+                <View style={[styles.pathNode, i <= levelIdx && styles.pathNodeOn]}>{i <= levelIdx ? <Feather name="check" size={10} color={C.white} /> : null}</View>
+                <Text style={[styles.pathText, i <= levelIdx && { color: C.ink }]}>{l.name}</Text>
+              </View>
+            ))}
+          </View>
+          {next ? <View style={styles.perk}><Feather name="gift" size={14} color={C.inkSoft} /><Text style={styles.perkText}>{next.name} unlocks: {next.perk.toLowerCase()}</Text></View> : null}
+        </View>
+      </FadeIn>
 
-      <Row style={{ justifyContent: 'space-between' }}>
-        <H3>Place badges</H3>
-        <Muted>Showing {shown.length} of 3 on profile</Muted>
+      {/* Place stamps */}
+      <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
+        <View><Text style={styles.h2}>Place stamps</Text><Text style={styles.small}>{earnedCount} of {LOCATION_BADGES.length} collected</Text></View>
+        <View style={styles.shownPill}><Text style={styles.shownText}>Showing {shown.length} of 3 on profile</Text></View>
       </Row>
       <View style={styles.grid}>
-        {LOCATION_BADGES.map((b) => {
+        {LOCATION_BADGES.map((b, i) => {
           const has = earned.has(b.id);
           const on = shown.includes(b.id);
           return (
-            <Pressable key={b.id} onPress={() => toggleShown(b.id)} style={styles.cell} accessibilityRole="button" accessibilityState={{ selected: on, disabled: !has }}>
-              <LinearGradient colors={has ? [b.colors[0], '#0A0E0D'] : [C.surface2, C.surface2]} style={[styles.medal, on && { borderColor: C.gold, borderWidth: 3 }]}>
-                <Feather name={has ? 'map-pin' : 'lock'} size={22} color={has ? b.colors[1] : C.faint} />
-              </LinearGradient>
-              <Text style={[styles.badgeName, !has && { color: C.faint }]}>{b.id}</Text>
-              <Muted style={{ fontSize: 11, textAlign: 'center' }} numberOfLines={2}>{has ? b.landmark : 'Complete a trip here'}</Muted>
-            </Pressable>
+            <FadeIn key={b.id} delay={i * 40} style={styles.cell}>
+              <Pressable onPress={() => toggleShown(b.id)} style={{ alignItems: 'center', gap: 8 }} accessibilityRole="button" accessibilityLabel={b.id} accessibilityState={{ selected: on, disabled: !has }}>
+                <View>
+                  <Stamp id={b.id} earned={has} on={on} size={92} rotate={has ? [-6, 4, -2, 5, -4, 2][i % 6] : 0} sub={b.landmark} />
+                  {on ? <View style={styles.onBadge}><Feather name="check" size={11} color={C.white} /></View> : null}
+                </View>
+                <StampLabel title={b.id} sub={has ? b.landmark : 'Complete a trip here'} dim={!has} />
+              </Pressable>
+            </FadeIn>
           );
         })}
       </View>
-      <Card>
-        <H3>How badges are earned</H3>
-        <Muted>When a trip ends, Sanchari checks your location (with your permission). If that fails, upload a photo taken at the spot and our team reviews it. Tap an earned badge to show it on your profile (up to 3).</Muted>
-        <Muted style={{ fontSize: 12 }}>Preview: places you picked in your profile count as earned so you can try this screen.</Muted>
-      </Card>
+
+      {/* Milestones */}
+      <Text style={styles.h2}>Milestones</Text>
+      <View style={[styles.list, SH.sm]}>
+        {MILESTONES.map((m, i) => (
+          <Row key={m.id} style={[styles.ms, i > 0 && styles.msLine]}>
+            <View style={styles.msIcon}><Feather name={m.icon} size={16} color={C.muted} /></View>
+            <View style={{ flex: 1 }}><Text style={styles.msTitle}>{m.id}</Text><Text style={styles.small}>{m.sub}</Text></View>
+            <Feather name="lock" size={14} color={C.faint} />
+          </Row>
+        ))}
+      </View>
+
+      <View style={styles.how}>
+        <Text style={styles.msTitle}>How badges are earned</Text>
+        <Text style={styles.small}>When a trip ends, Sanchari checks your location (with your permission). If that fails, upload a photo taken at the spot and our team reviews it. Tap an earned stamp to show it on your profile, up to 3.</Text>
+        <Text style={[styles.small, { fontSize: 12 }]}>Preview: places you picked in your profile count as earned so you can try this screen.</Text>
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  level: { borderRadius: R.xl, padding: S.xl, gap: S.sm, borderWidth: 1, borderColor: 'rgba(242,179,61,0.35)' },
-  levelName: { fontFamily: F.display, color: C.ink, fontSize: 44, letterSpacing: -1 },
-  track: { height: 8, backgroundColor: C.surface3, borderRadius: 4, overflow: 'hidden' },
-  fill: { height: 8, backgroundColor: C.gold },
-  step: { flex: 1, paddingVertical: 6, borderRadius: R.pill, backgroundColor: C.surface3, alignItems: 'center' },
-  stepText: { fontFamily: F.bodySemi, fontSize: 11, color: C.muted },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: S.md, justifyContent: 'space-between' },
-  cell: { width: '30%', alignItems: 'center', gap: 6 },
-  medal: { width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line },
-  badgeName: { fontFamily: F.bodyBold, color: C.ink, fontSize: 13 },
+  hi: { fontFamily: F.bodySemi, fontSize: 13, color: C.muted },
+  title: { fontFamily: F.display, fontSize: 36, lineHeight: 38, letterSpacing: -1.7, color: C.ink },
+  level: { backgroundColor: C.white, borderRadius: R.xl, padding: 20, gap: 22, borderWidth: 1, borderColor: C.line },
+  xp: { fontFamily: F.display, fontSize: 28, letterSpacing: -1.2, color: C.ink, lineHeight: 30 },
+  xpLabel: { fontFamily: F.bodySemi, fontSize: 11, color: C.muted },
+  kicker: { fontFamily: F.bodySemi, fontSize: 13, color: C.muted },
+  levelName: { fontFamily: F.display, fontSize: 32, letterSpacing: -1.4, color: C.ink, lineHeight: 34 },
+  small: { fontFamily: F.body, fontSize: 13, color: C.muted, lineHeight: 19 },
+  path: { flexDirection: 'row', justifyContent: 'space-between', position: 'relative' },
+  pathLine: { position: 'absolute', top: 9, left: 24, right: 24, height: 2, backgroundColor: C.surface3 },
+  pathFill: { position: 'absolute', top: 9, left: 24, right: 24 },
+  pathStop: { alignItems: 'center', gap: 6, width: 64 },
+  pathNode: { width: 20, height: 20, borderRadius: 10, backgroundColor: C.white, borderWidth: 2, borderColor: C.surface3, alignItems: 'center', justifyContent: 'center' },
+  pathNodeOn: { backgroundColor: C.ink, borderColor: C.ink },
+  pathText: { fontFamily: F.bodySemi, fontSize: 11.5, color: C.muted },
+  perk: { flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: C.surface2, borderRadius: R.sm, padding: 12 },
+  perkText: { fontFamily: F.bodyMed, fontSize: 13, color: C.inkSoft, flex: 1 },
+  h2: { fontFamily: F.display, fontSize: 21, letterSpacing: -0.8, color: C.ink },
+  shownPill: { borderWidth: 1, borderColor: C.line, borderRadius: R.pill, paddingVertical: 5, paddingHorizontal: 10, backgroundColor: C.white },
+  shownText: { fontFamily: F.bodySemi, fontSize: 11.5, color: C.ink },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 22 },
+  cell: { width: '33.33%', alignItems: 'center', paddingHorizontal: 4 },
+  onBadge: { position: 'absolute', right: 0, top: 2, width: 22, height: 22, borderRadius: 11, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: C.bg },
+  list: { backgroundColor: C.white, borderRadius: R.lg, borderWidth: 1, borderColor: C.line, paddingHorizontal: 14 },
+  ms: { gap: 12, paddingVertical: 13 },
+  msLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.lineStrong },
+  msIcon: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderStyle: 'dashed', borderColor: C.lineStrong, alignItems: 'center', justifyContent: 'center' },
+  msTitle: { fontFamily: F.bodyBold, fontSize: 14.5, color: C.ink },
+  how: { gap: 6, borderTopWidth: 1, borderTopColor: C.line, paddingTop: 18 },
 });

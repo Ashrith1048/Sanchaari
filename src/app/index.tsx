@@ -1,84 +1,299 @@
+import Feather from '@expo/vector-icons/Feather';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Redirect, router } from 'expo-router';
-import React, { useRef } from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Art } from '@/components/Art';
 import { SignUpWall } from '@/components/SignUpWall';
-import { TripCard } from '@/components/TripCard';
-import { Body, Button, Eyebrow, H2, Muted, Row } from '@/components/ui';
-import { TRIPS } from '@/data/sample';
+import { Masonry, shortDates } from '@/components/TripCard';
+import { Avatar, Button, Chip, FadeIn, H3, Logo, ND, Press, Row, Verified, type IconName } from '@/components/ui';
+import { REVIEWS, TRAVELLERS, TRIPS, VIBES, rupees, travellerById } from '@/data/sample';
 import { useStore } from '@/lib/store';
-import { C, F, R, S } from '@/theme';
+import { C, F, R, S, SH, artFor } from '@/theme';
 
-// Landing page (spec section 9): visitors browse sample weekend trips before signing up.
+const FEATURES: [IconName, string, string][] = [
+  ['check-circle', 'Hosts are checked', 'ID, selfie and references, reviewed by a person within 24 hours.'],
+  ['percent', 'Know why you match', 'A compatibility score with the top three reasons, never a black box.'],
+  ['lock', 'Private by default', 'Your photos and prompts unlock only when you accept a request.'],
+  ['users', 'See who’s going', 'Ages, group mix and member profiles before you commit.'],
+  ['smartphone', 'Pay the host by UPI', 'No middleman fees. Refund rules are on every trip.'],
+  ['shield', 'Women-only trips', 'Groups hosted by women, for women, marked on every tile.'],
+];
+
+const STEPS = [
+  ['Browse by mood', 'Misty hills, coast, heritage or a ride. Every trip leaves from Bengaluru.'],
+  ['Meet the group', 'See your match with each traveller and send a Sanchari request.'],
+  ['Go together', 'Pay the host directly, pack, and earn a place badge when you’re back.'],
+];
+
+const COLLAGE = [
+  [{ d: 'Coorg', h: 210, v: 'scene' }, { d: 'Hampi', h: 150, v: 'type' }, { d: 'Kodaikanal', h: 190, v: 'scene' }],
+  [{ d: 'Gokarna', h: 160, v: 'type' }, { d: 'Wayanad', h: 230, v: 'scene' }, { d: 'Munnar', h: 170, v: 'scene' }],
+  [{ d: 'Pondicherry', h: 220, v: 'scene' }, { d: 'Chikmagalur', h: 170, v: 'type' }, { d: 'Goa', h: 180, v: 'scene' }],
+  [{ d: 'Ooty', h: 190, v: 'scene' }, { d: 'Kodaikanal', h: 160, v: 'type' }, { d: 'Hampi', h: 210, v: 'scene' }],
+  [{ d: 'Munnar', h: 150, v: 'type' }, { d: 'Gokarna', h: 220, v: 'scene' }, { d: 'Coorg', h: 170, v: 'type' }],
+] as const;
+
+const VIBE_MATCH: Record<string, string[]> = {
+  'Misty hills': ['Coorg', 'Chikmagalur', 'Kodaikanal'], Coast: ['Gokarna', 'Pondicherry'], Heritage: ['Hampi', 'Pondicherry'],
+  Rides: ['Chikmagalur', 'Coorg', 'Hampi'], Waterfalls: ['Wayanad', 'Coorg'], Slow: ['Wayanad', 'Kodaikanal', 'Coorg'], 'Women-only': ['Wayanad', 'Kodaikanal'],
+};
+
+/** Collage column that drifts slowly up and down. */
+function DriftColumn({ items, delay, w }: { items: readonly { d: string; h: number; v: string }[]; delay: number; w: number }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const a = Animated.loop(Animated.sequence([
+      Animated.timing(v, { toValue: 1, duration: 9000, delay, easing: Easing.inOut(Easing.sin), useNativeDriver: ND }),
+      Animated.timing(v, { toValue: 0, duration: 9000, easing: Easing.inOut(Easing.sin), useNativeDriver: ND }),
+    ]));
+    a.start();
+    return () => a.stop();
+  }, [v, delay]);
+  return (
+    <Animated.View style={{ width: w, gap: 10, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, -36] }) }] }}>
+      {items.map((it) => <Art key={it.d} dest={it.d} seed={it.d + 'hero'} variant={it.v as 'scene' | 'type'} style={[{ height: it.h, borderRadius: 16 }, SH.sm]} />)}
+    </Animated.View>
+  );
+}
+
 export default function Landing() {
   const { signedIn, profile, tripViews, ready } = useStore();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const scrollRef = useRef<{ scrollTo: (o: { y: number; animated: boolean }) => void } | null>(null);
   const tripsY = useRef(0);
+  const [vibe, setVibe] = useState('Misty hills');
   if (ready && signedIn) return <Redirect href={profile ? '/explore' : '/onboarding'} />;
+
   const wide = width >= 900;
+  const mid = width >= 640;
+  const pad = wide ? 40 : 20;
+  const colW = Math.min(1120, width) - pad * 2;
+  const heroSize = wide ? 88 : mid ? 64 : 50;
+  const goTrips = () => scrollRef.current?.scrollTo({ y: tripsY.current - 10, animated: true });
+  const vibeDests = VIBE_MATCH[vibe] ?? [];
+  const vibeTrips = TRIPS.filter((t) => (t.vibes ?? []).includes(vibe) || vibeDests.includes(t.dest)).slice(0, 3);
+  const hosts = ['karthik', 'rohan', 'sana', 'arjun', 'meera'].map(travellerById);
+  const quotes = [REVIEWS[0], REVIEWS[10], REVIEWS[2], REVIEWS[8]];
+  const section = { width: '100%' as const, maxWidth: 1120, alignSelf: 'center' as const, paddingHorizontal: pad };
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <ScrollView ref={scrollRef as never} showsVerticalScrollIndicator={false}>
-        {/* Hero */}
-        <LinearGradient colors={['#0E3B2E', '#14503C', '#0A0E0D']} locations={[0, 0.45, 1]} style={[styles.hero, { minHeight: Math.min(height * 0.82, 760) }]}>
-          <View style={[styles.sun, { left: width * 0.62 }]} />
-          <View style={[styles.ridge, { width: width * 1.4, left: -width * 0.2, bottom: 40, backgroundColor: '#1D6A50' }]} />
-          <View style={[styles.ridge, { width: width * 1.3, left: -width * 0.05, bottom: -20, backgroundColor: '#123F31', transform: [{ rotate: '4deg' }] }]} />
-          <LinearGradient colors={['transparent', C.bg]} style={[StyleSheet.absoluteFill, { top: '55%' }]} />
-          <SafeAreaView edges={['top']} style={styles.heroInner}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={styles.brand}>Sanchari<Text style={{ color: C.gold }}>.</Text></Text>
-              <Button title="Sign in" kind="ghost" onPress={() => router.push('/sign-in')} style={{ minHeight: 40, paddingHorizontal: 16 }} />
+      <ScrollView ref={scrollRef as never} showsVerticalScrollIndicator={false} stickyHeaderIndices={[0]}>
+        {/* Header */}
+        <SafeAreaView edges={['top']} style={styles.headerWrap}>
+          <View style={[section, styles.header]}>
+            <Logo size={26} />
+            <Row style={{ gap: wide ? 28 : 14 }}>
+              {wide ? ['Trips', 'Safety', 'Host a trip'].map((l) => <Text key={l} style={styles.nav} onPress={l === 'Trips' ? goTrips : () => router.push('/sign-in')}>{l}</Text>) : null}
+              <Text style={styles.nav} onPress={() => router.push('/sign-in')} accessibilityRole="link">Log in</Text>
+              <Button title="Sign up" size="sm" onPress={() => router.push('/sign-in')} style={{ minHeight: 36 }} />
             </Row>
-            <View style={{ gap: S.lg, maxWidth: 720, marginTop: wide ? 120 : 80 }}>
-              <Eyebrow style={{ color: C.gold }}>Weekend trips from Bengaluru</Eyebrow>
-              <Text style={[styles.heroTitle, { fontSize: wide ? 76 : 46, lineHeight: wide ? 76 : 48 }]}>Find your people before you pack your bags.</Text>
-              <Body style={{ color: 'rgba(244,246,243,0.82)', fontSize: 17, lineHeight: 25, maxWidth: 520 }}>
-                Join trips posted by verified hosts, see who's going, and travel with people who match your pace, budget and vibe.
-              </Body>
-              <Row style={{ flexWrap: 'wrap', gap: S.md }}>
-                <Button title="Browse this month's trips" onPress={() => scrollRef.current?.scrollTo({ y: tripsY.current, animated: true })} />
-                <Button title="Become a host" kind="ghost" onPress={() => router.push('/sign-in')} />
-              </Row>
-            </View>
-          </SafeAreaView>
-        </LinearGradient>
+          </View>
+        </SafeAreaView>
 
-        {/* Trust strip */}
-        <View style={styles.section}>
-          <View style={[styles.trust, wide && { flexDirection: 'row' }]}>
-            {[
-              ['Every host is checked', 'ID, selfie and references, reviewed by our team within 24 hours.'],
-              ['See who’s going', 'Compatibility %, travel style and badges before you join.'],
-              ['Safety is free', 'Emergency contacts and an alert button on every trip.'],
-            ].map(([t, d]) => (
-              <View key={t} style={styles.trustItem}>
-                <Text style={styles.trustTitle}>{t}</Text>
-                <Muted>{d}</Muted>
+        {/* Hero */}
+        <View style={[section, { paddingTop: wide ? 72 : 36, gap: 22, alignItems: wide ? 'center' : 'flex-start' }]}>
+          <FadeIn>
+            <View style={styles.kicker}><View style={styles.kickerDot} /><Text style={styles.kickerText}>Weekend group trips from Bengaluru</Text></View>
+          </FadeIn>
+          <FadeIn delay={80}>
+            <Text style={[styles.hero, { fontSize: heroSize, lineHeight: heroSize * 0.98, letterSpacing: -heroSize * 0.05, textAlign: wide ? 'center' : 'left', maxWidth: wide ? 900 : undefined }]}>
+              Travel with people who travel like you.
+            </Text>
+          </FadeIn>
+          <FadeIn delay={160}>
+            <Text style={[styles.lede, wide && { textAlign: 'center', maxWidth: 560 }]}>Small trips run by verified hosts. See who’s going, and why you’d get along, before you say yes.</Text>
+          </FadeIn>
+          <FadeIn delay={220}>
+            <Row style={{ gap: 10, flexWrap: 'wrap' }}>
+              <Button title="Browse trips" size="lg" onPress={goTrips} iconRight="arrow-down" />
+              <Button title="Sign up free" size="lg" kind="outline" onPress={() => router.push('/sign-in')} />
+            </Row>
+          </FadeIn>
+        </View>
+
+        {/* Collage */}
+        <View style={{ height: wide ? 520 : 430, overflow: 'hidden', marginTop: 36 }}>
+          <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'center', paddingTop: 8 }}>
+            {(wide ? COLLAGE : COLLAGE.slice(0, 3)).map((col, i) => (
+              <View key={i} style={{ marginTop: [0, 44, 18, 60, 8][i] }}>
+                <DriftColumn items={col} delay={i * 1400} w={wide ? 200 : Math.floor((width - 20 - 20) / 3)} />
+              </View>
+            ))}
+          </View>
+          <LinearGradient colors={['rgba(247,245,243,0)', C.bg]} style={styles.fade} pointerEvents="none" />
+        </View>
+
+        {/* Proof strip */}
+        <View style={[section, { marginTop: 8 }]}>
+          <View style={[styles.proof, wide && { flexWrap: 'nowrap' }]}>
+            {[['24h', 'host review by a person'], ['15', 'requests a day, no spam'], ['0', 'swiping. This isn’t dating'], ['112', 'one tap away on every trip']].map(([n, l]) => (
+              <View key={n} style={[styles.proofItem, { width: wide ? '25%' : '50%' }]}>
+                <Text style={styles.proofNum}>{n}</Text>
+                <Text style={styles.proofLabel}>{l}</Text>
               </View>
             ))}
           </View>
         </View>
 
-        {/* Sample trips */}
-        <View style={styles.section} onLayout={(e) => { tripsY.current = e.nativeEvent.layout.y; }}>
-          <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
-            <View style={{ gap: 4 }}>
-              <Eyebrow>December weekends</Eyebrow>
-              <H2>Trips leaving soon</H2>
+        {/* Search demo */}
+        <View style={[section, styles.block]}>
+          <Text style={styles.h2}>Search by mood.</Text>
+          <Text style={styles.sub}>Pick a feeling, not a filter. Trips are tagged by the people who host them.</Text>
+          <View style={[styles.searchCard, SH.md]}>
+            <View style={styles.search}>
+              <Feather name="search" size={18} color={C.ink} />
+              <Text style={styles.searchText} numberOfLines={1}>{vibe.toLowerCase()} this month</Text>
+              <View style={styles.caret} />
             </View>
-            <Muted>{TRIPS.length} trips</Muted>
-          </Row>
-          <View style={[styles.grid, wide && { flexDirection: 'row', flexWrap: 'wrap' }]}>
-            {TRIPS.map((t) => (
-              <View key={t.id} style={wide ? { width: '48.5%' } : undefined}><TripCard trip={t} /></View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 2 }}>
+              {VIBES.map((v) => <Chip key={v} small label={v} dot={artFor(VIBE_MATCH[v]?.[0] ?? 'Coorg').mid} on={vibe === v} onPress={() => setVibe(v)} />)}
+            </ScrollView>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              {vibeTrips.map((t, i) => (
+                <FadeIn key={vibe + t.id} delay={i * 70} style={{ flex: 1 }}>
+                  <Press onPress={() => router.push(`/trip/${t.id}`)} accessibilityRole="link" style={{ gap: 6 }}>
+                    <Art dest={t.dest} seed={t.id} style={{ height: 120, borderRadius: 12 }} />
+                    <Text style={styles.miniTitle} numberOfLines={1}>{t.dest}</Text>
+                    <Text style={styles.miniMeta} numberOfLines={1}>{shortDates(t.startDate, t.endDate)}</Text>
+                    <Text style={[styles.miniTitle, { fontSize: 12.5, marginTop: -4 }]}>{rupees(t.pricePerPerson)}</Text>
+                  </Press>
+                </FadeIn>
+              ))}
+              {vibeTrips.length < 3 ? Array.from({ length: 3 - vibeTrips.length }).map((_, i) => <View key={i} style={{ flex: 1 }} />) : null}
+            </View>
+          </View>
+        </View>
+
+        {/* Features */}
+        <View style={[section, styles.block]}>
+          <Text style={styles.h2}>Built for trust.</Text>
+          <View style={[styles.features, !mid && styles.featList]}>
+            {FEATURES.map(([ic, t, d]) => (
+              mid ? (
+                <View key={t} style={[styles.feature, { width: wide ? '31.5%' : '48%' }]}>
+                  <View style={styles.featIcon}><Feather name={ic} size={18} color={C.ink} /></View>
+                  <H3>{t}</H3>
+                  <Text style={styles.featText}>{d}</Text>
+                </View>
+              ) : (
+                <View key={t} style={styles.featRow}>
+                  <View style={styles.featIcon}><Feather name={ic} size={17} color={C.ink} /></View>
+                  <View style={{ flex: 1, gap: 3 }}><H3>{t}</H3><Text style={styles.featText}>{d}</Text></View>
+                </View>
+              )
             ))}
           </View>
-          <Muted style={{ textAlign: 'center' }}>Sample trips for the preview. Prices are per person, paid directly to the host.</Muted>
+        </View>
+
+        {/* How it works */}
+        <View style={[section, styles.block]}>
+          <Text style={styles.h2}>Three steps to Saturday.</Text>
+          <View style={{ gap: 0, flexDirection: wide ? 'row' : 'column' }}>
+            {STEPS.map(([t, d], i) => (
+              <View key={t} style={[styles.step, wide && { flex: 1, borderTopWidth: 1, borderBottomWidth: 0, paddingRight: 24 }]}>
+                <Text style={styles.stepNum}>0{i + 1}</Text>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <H3>{t}</H3>
+                  <Text style={styles.featText}>{d}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {/* Trips */}
+        <View style={[section, styles.block]} onLayout={(e) => { tripsY.current = e.nativeEvent.layout.y; }}>
+          <Row style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.h2}>Leaving soon.</Text>
+              <Text style={styles.sub}>December and January weekends, {TRIPS.length} trips.</Text>
+            </View>
+          </Row>
+          <Masonry trips={TRIPS} columns={wide ? 4 : mid ? 3 : 2} />
+          <Text style={[styles.sub, { textAlign: 'center', fontSize: 13 }]}>Sample trips for the preview. Prices are per person, paid to the host by UPI.</Text>
+        </View>
+
+        {/* Hosts */}
+        <View style={[section, styles.block]}>
+          <Text style={styles.h2}>Hosts worth travelling with.</Text>
+          <Text style={styles.sub}>Every host is approved by the Sanchari team before they can post a trip.</Text>
+          <View style={[styles.list, SH.sm]}>
+            {hosts.map((h, i) => {
+              const runs = TRIPS.filter((t) => t.hostId === h.id);
+              const rating = runs[0]?.hostRating ?? 4.8;
+              return (
+                <View key={h.id} style={[styles.person, i > 0 && styles.personLine]}>
+                  <Avatar name={h.firstName} size={46} />
+                  <View style={{ flex: 1, gap: 1 }}>
+                    <Row style={{ gap: 5 }}><Text style={styles.personName}>{h.firstName}</Text>{h.verified.id ? <Verified size={14} /> : null}</Row>
+                    <Text style={styles.personHandle} numberOfLines={1}>@{h.handle}</Text>
+                    <Text style={styles.personHandle} numberOfLines={1}>★ {rating.toFixed(1)} · {h.level}</Text>
+                  </View>
+                  <Button title="Send request" kind="outline" size="sm" onPress={() => router.push('/sign-in')} style={{ minHeight: 34, paddingHorizontal: 12 }} />
+                </View>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* Reviews */}
+        <View style={[styles.block]}>
+          <View style={section}><Text style={styles.h2}>Said after the trip.</Text></View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingHorizontal: Math.max(pad, (width - 1120) / 2 + pad) }}>
+            {quotes.map((q) => {
+              const by = travellerById(q.by), host = travellerById(q.hostId);
+              return (
+                <View key={q.text} style={[styles.quote, SH.sm]}>
+                  <Text style={styles.quoteMark}>“</Text>
+                  <Text style={styles.quoteText}>{q.text}</Text>
+                  <Row style={{ gap: 10, marginTop: 'auto' }}>
+                    <Avatar name={by.firstName} size={32} />
+                    <View><Text style={styles.personName}>{by.firstName}</Text><Text style={styles.personHandle}>with {host.firstName} · {q.trip}</Text></View>
+                  </Row>
+                </View>
+              );
+            })}
+          </ScrollView>
+        </View>
+
+        {/* Safety */}
+        <View style={[section, styles.block]}>
+          <View style={[styles.safety, wide && { flexDirection: 'row', alignItems: 'center' }]}>
+            <View style={styles.sosArt}>
+              {[120, 90, 60].map((s, i) => <View key={s} style={[styles.sosRing, { width: s, height: s, borderRadius: s / 2, opacity: 0.18 + i * 0.22 }]} />)}
+              <View style={styles.sosCore}><Text style={styles.sosText}>SOS</Text></View>
+            </View>
+            <View style={{ flex: 1, gap: 12 }}>
+              <Text style={[styles.h2, { color: C.white }]}>Safety is built in.</Text>
+              {['Hold SOS for 3 seconds to alert your contacts, the trip group and our team', 'No internet? It dials 112 for you', 'Emergency contacts on every profile (coming soon)', 'Report or block anyone, any time'].map((x) => (
+                <Row key={x} style={{ alignItems: 'flex-start', gap: 10 }}><Feather name="check" size={16} color="#9FD8C2" style={{ marginTop: 2 }} /><Text style={styles.safetyText}>{x}</Text></Row>
+              ))}
+            </View>
+          </View>
+        </View>
+
+        {/* Final CTA */}
+        <View style={[section, styles.block, { alignItems: wide ? 'center' : 'flex-start', paddingVertical: 40 }]}>
+          <Text style={[styles.hero, { fontSize: wide ? 64 : 40, lineHeight: wide ? 64 : 41, letterSpacing: -2, textAlign: wide ? 'center' : 'left' }]}>Your next weekend has a seat for you.</Text>
+          <Row style={{ gap: 10, flexWrap: 'wrap' }}>
+            <Button title="Sign up free" size="lg" onPress={() => router.push('/sign-in')} />
+            <Button title="Browse trips" size="lg" kind="outline" onPress={goTrips} />
+          </Row>
+        </View>
+
+        {/* Footer */}
+        <View style={styles.footer}>
+          <View style={[section, { gap: 20 }]}>
+            <Logo size={24} />
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 22, rowGap: 10 }}>
+              {['About', 'Safety', 'Host a trip', 'Community guidelines', 'Privacy', 'Terms'].map((l) => <Text key={l} style={styles.footLink}>{l}</Text>)}
+            </View>
+            <Text style={styles.footSmall}>Made in Bengaluru for weekend travellers. 18+ only. © 2026 Sanchari.</Text>
+          </View>
         </View>
       </ScrollView>
       <SignUpWall visible={!signedIn && tripViews.length >= 3} />
@@ -87,16 +302,51 @@ export default function Landing() {
 }
 
 const styles = StyleSheet.create({
-  hero: { overflow: 'hidden', justifyContent: 'flex-start' },
-  heroInner: { width: '100%', maxWidth: 1120, alignSelf: 'center', paddingHorizontal: S.xl, paddingTop: S.lg, paddingBottom: 120 },
-  brand: { fontFamily: F.display, color: C.ink, fontSize: 28, letterSpacing: -0.8 },
-  heroTitle: { fontFamily: F.display, color: C.ink, letterSpacing: -2 },
-  sun: { position: 'absolute', top: 90, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(242,179,61,0.85)', shadowColor: C.gold, shadowOpacity: 0.8, shadowRadius: 80 },
-  ridge: { position: 'absolute', height: 320, borderTopLeftRadius: 2000, borderTopRightRadius: 2000, transform: [{ rotate: '-5deg' }] },
-  section: { width: '100%', maxWidth: 1120, alignSelf: 'center', paddingHorizontal: S.lg, paddingVertical: S.xl, gap: S.lg },
-  grid: { gap: S.lg, justifyContent: 'space-between' },
-  trust: { gap: S.md },
-  trustItem: { flex: 1, backgroundColor: C.surface, borderRadius: R.lg, borderWidth: 1, borderColor: C.line, padding: S.lg, gap: 6 },
-  trustTitle: { fontFamily: F.bodyBold, color: C.ink, fontSize: 16 },
+  headerWrap: { backgroundColor: 'rgba(247,245,243,0.96)', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12 },
+  nav: { fontFamily: F.bodySemi, fontSize: 14.5, color: C.ink },
+  kicker: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', borderWidth: 1, borderColor: C.line, backgroundColor: C.white, borderRadius: R.pill, paddingVertical: 6, paddingHorizontal: 12 },
+  kickerDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.accent },
+  kickerText: { fontFamily: F.bodySemi, fontSize: 12.5, color: C.ink },
+  hero: { fontFamily: F.display, color: C.ink },
+  lede: { fontFamily: F.body, fontSize: 17, lineHeight: 26, color: C.inkSoft, maxWidth: 520 },
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 140 },
+  proof: { flexDirection: 'row', flexWrap: 'wrap', borderTopWidth: 1, borderBottomWidth: 1, borderColor: C.line, paddingVertical: 8 },
+  proofItem: { paddingVertical: 16, paddingRight: 12, gap: 2 },
+  proofNum: { fontFamily: F.display, fontSize: 36, letterSpacing: -1.6, color: C.ink, lineHeight: 40 },
+  proofLabel: { fontFamily: F.body, fontSize: 13, color: C.muted, lineHeight: 18 },
+  block: { marginTop: 64, gap: 16 },
+  h2: { fontFamily: F.display, fontSize: 32, lineHeight: 34, letterSpacing: -1.4, color: C.ink },
+  sub: { fontFamily: F.body, fontSize: 15, lineHeight: 22, color: C.muted, marginTop: 2 },
+  searchCard: { backgroundColor: C.white, borderRadius: 24, padding: 14, gap: 14, borderWidth: 1, borderColor: C.line },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.bg, borderRadius: R.pill, paddingHorizontal: 16, height: 50 },
+  searchText: { fontFamily: F.bodyMed, fontSize: 15.5, color: C.ink, flexShrink: 1 },
+  caret: { width: 2, height: 20, backgroundColor: C.ink, marginLeft: -6 },
+  miniTitle: { fontFamily: F.bodySemi, fontSize: 13.5, color: C.ink },
+  miniMeta: { fontFamily: F.body, fontSize: 11.5, color: C.muted, marginTop: -4 },
+  features: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+  feature: { backgroundColor: C.white, borderRadius: R.lg, padding: 20, gap: 8, borderWidth: 1, borderColor: C.line },
+  featList: { backgroundColor: C.white, borderRadius: R.lg, borderWidth: 1, borderColor: C.line, paddingHorizontal: 16, rowGap: 0 },
+  featRow: { width: '100%', flexDirection: 'row', gap: 14, paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.lineStrong },
+  featIcon: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  featText: { fontFamily: F.body, fontSize: 14, lineHeight: 20, color: C.muted },
+  step: { flexDirection: 'row', gap: 18, paddingVertical: 20, borderBottomWidth: 1, borderColor: C.line },
+  stepNum: { fontFamily: F.display, fontSize: 15, color: C.accent, width: 26, marginTop: 1 },
+  list: { backgroundColor: C.white, borderRadius: R.lg, borderWidth: 1, borderColor: C.line, paddingHorizontal: 16 },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
+  personLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.lineStrong },
+  personName: { fontFamily: F.bodyBold, fontSize: 15, color: C.ink },
+  personHandle: { fontFamily: F.body, fontSize: 12.5, color: C.muted },
+  quote: { width: 290, minHeight: 210, backgroundColor: C.white, borderRadius: R.lg, padding: 20, gap: 8, borderWidth: 1, borderColor: C.line },
+  quoteMark: { fontFamily: F.display, fontSize: 40, lineHeight: 40, color: C.ink, height: 26 },
+  quoteText: { fontFamily: F.bodyMed, fontSize: 16, lineHeight: 23, color: C.ink, letterSpacing: -0.2 },
+  safety: { backgroundColor: C.ink, borderRadius: R.xl, padding: 24, gap: 24 },
+  sosArt: { width: 130, height: 130, alignItems: 'center', justifyContent: 'center' },
+  sosRing: { position: 'absolute', backgroundColor: '#E5483B' },
+  sosCore: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#E5483B', alignItems: 'center', justifyContent: 'center' },
+  sosText: { fontFamily: F.display, color: C.white, fontSize: 13, letterSpacing: 0.5 },
+  safetyText: { fontFamily: F.body, fontSize: 15, lineHeight: 22, color: '#E7E4DF', flex: 1 },
+  footer: { marginTop: 24, paddingTop: 32, paddingBottom: 48, borderTopWidth: 1, borderTopColor: C.line },
+  footLink: { fontFamily: F.bodySemi, fontSize: 14, color: C.ink },
+  footSmall: { fontFamily: F.body, fontSize: 12.5, color: C.muted },
 });
-
