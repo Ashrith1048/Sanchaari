@@ -6,12 +6,15 @@ import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View, useWin
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Art } from '@/components/Art';
+import { BrandMark } from '@/components/Brand';
 import { SignUpWall } from '@/components/SignUpWall';
 import { Masonry, shortDates } from '@/components/TripCard';
 import { Avatar, Button, Chip, FadeIn, H3, Logo, ND, Press, Row, Verified, type IconName } from '@/components/ui';
 import { REVIEWS, TRAVELLERS, VIBES, rupees, travellerById } from '@/data/sample';
 import { useStore } from '@/lib/store';
-import { C, F, R, S, SH, artFor } from '@/theme';
+import Svg, { Path } from 'react-native-svg';
+
+import { BRAND, C, F, R, S, SH, SKY, SKY_STOPS, artFor } from '@/theme';
 
 const FEATURES: [IconName, string, string][] = [
   ['check-circle', 'Hosts are checked', 'ID, selfie and references, reviewed by a person within 24 hours.'],
@@ -59,6 +62,74 @@ function DriftColumn({ items, delay, w }: { items: readonly { d: string; h: numb
   );
 }
 
+const STARS = [[8, 12, 2], [18, 30, 1.5], [27, 9, 1.5], [41, 20, 2], [55, 8, 1.5], [63, 26, 1.5], [72, 13, 2], [84, 22, 1.5], [92, 9, 2], [12, 44, 1.5], [88, 40, 1.5]] as const;
+
+/** Full-bleed sunrise hero: sky gradient, twinkling stars, a rising sun, the big logo, and ridges that melt into the page. */
+function DawnHero({ wide, mid, width, pad, onBrowse }: { wide: boolean; mid: boolean; width: number; pad: number; onBrowse: () => void }) {
+  const rise = useRef(new Animated.Value(0)).current;
+  const twinkle = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(rise, { toValue: 1, duration: 2200, easing: Easing.out(Easing.cubic), useNativeDriver: ND }).start();
+    const t = Animated.loop(Animated.sequence([
+      Animated.timing(twinkle, { toValue: 1, duration: 2400, easing: Easing.inOut(Easing.sin), useNativeDriver: ND }),
+      Animated.timing(twinkle, { toValue: 0, duration: 2400, easing: Easing.inOut(Easing.sin), useNativeDriver: ND }),
+    ]));
+    t.start();
+    return () => t.stop();
+  }, [rise, twinkle]);
+  const markSize = wide ? 112 : mid ? 92 : 76;
+  const wordSize = wide ? 120 : mid ? 84 : 58;
+  const headSize = wide ? 46 : mid ? 36 : 28;
+  const sun = wide ? 200 : 120;
+  const ridgeH = wide ? 240 : 160;
+  return (
+    <View style={{ width: '100%', overflow: 'hidden' }}>
+      <LinearGradient colors={[...SKY]} locations={[...SKY_STOPS]} style={StyleSheet.absoluteFill} />
+      {STARS.map(([x, y, r], i) => (
+        <Animated.View key={i} pointerEvents="none" style={{ position: 'absolute', left: `${x}%`, top: `${y}%`, width: r * 2, height: r * 2, borderRadius: r, backgroundColor: BRAND.cream,
+          opacity: twinkle.interpolate({ inputRange: [0, 1], outputRange: i % 2 ? [0.25, 0.8] : [0.8, 0.25] }) }} />
+      ))}
+      <Animated.View pointerEvents="none" style={{ position: 'absolute', left: width / 2 - sun / 2 + (wide ? 300 : 90), bottom: ridgeH * 0.62, width: sun, height: sun,
+        transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [sun * 0.7, 0] }) }] }}>
+        <View style={{ position: 'absolute', left: -sun * 0.35, top: -sun * 0.35, width: sun * 1.7, height: sun * 1.7, borderRadius: sun, backgroundColor: BRAND.sun, opacity: 0.16 }} />
+        <View style={{ width: sun, height: sun, borderRadius: sun / 2, backgroundColor: BRAND.sun, opacity: 0.95 }} />
+      </Animated.View>
+
+      <View style={{ width: '100%', maxWidth: 1120, alignSelf: 'center', paddingHorizontal: pad, paddingTop: wide ? 72 : 40, alignItems: 'center', gap: wide ? 22 : 16 }}>
+        <FadeIn>
+          <View style={{ alignItems: 'center', gap: 12 }}>
+            <View style={{ borderRadius: markSize * 0.28, boxShadow: '0 18px 50px rgba(10,8,30,0.45)' }}><BrandMark size={markSize} /></View>
+            <Text style={[styles.heroWord, { fontSize: wordSize, lineHeight: wordSize * 1.04, letterSpacing: -wordSize * 0.045 }]} accessibilityRole="header">Sanchari</Text>
+          </View>
+        </FadeIn>
+        <FadeIn delay={120}>
+          <View style={styles.kickerDark}><View style={[styles.kickerDot, { backgroundColor: BRAND.marigold }]} /><Text style={styles.kickerDarkText}>Weekend group trips from Bengaluru</Text></View>
+        </FadeIn>
+        <FadeIn delay={200}>
+          <Text style={[styles.heroHead, { fontSize: headSize, lineHeight: headSize * 1.08, letterSpacing: -headSize * 0.035, maxWidth: 820 }]}>Travel with people who travel like you.</Text>
+        </FadeIn>
+        <FadeIn delay={260}>
+          <Text style={styles.heroLede}>Small trips run by verified hosts. See who’s going, and why you’d get along, before you say yes.</Text>
+        </FadeIn>
+        <FadeIn delay={320}>
+          <Row style={{ gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <Button title="Browse trips" size="lg" kind="light" onPress={onBrowse} iconRight="arrow-down" style={{ backgroundColor: BRAND.marigold }} />
+            <Button title="Sign up free" size="lg" kind="light" onPress={() => router.push('/sign-in')} />
+          </Row>
+        </FadeIn>
+      </View>
+
+      <View style={{ marginTop: wide ? 8 : 4 }}>
+      <Svg width={width} height={ridgeH} viewBox="0 0 64 24" preserveAspectRatio="none">
+        <Path d="M0 12 C10 7 18 9 26 5 C34 1 44 5 52 2.5 C57 1 61 2 64 3 V24 H0 Z" fill={BRAND.ridge} />
+        <Path d="M0 16 C10 11 20 15 30 11 C40 7 50 11 64 8 V24 H0 Z" fill={BRAND.ghat} />
+        <Path d="M0 21 C12 18 24 21 36 18.5 C46 16.5 56 19 64 17.5 V24 H0 Z" fill={C.bg} />
+      </Svg>
+      </View>
+    </View>
+  );
+}
+
 export default function Landing() {
   const { signedIn, profile, tripViews, ready, profileLoading, trips: allTrips, showingSamples } = useStore();
   const { width } = useWindowDimensions();
@@ -92,40 +163,22 @@ export default function Landing() {
         {/* Header */}
         <SafeAreaView edges={['top']} style={styles.headerWrap}>
           <View style={[section, styles.header]}>
-            <Logo size={26} />
-            <Row style={{ gap: wide ? 28 : 14 }}>
+            <Logo size={30} dark={false} />
+            <Row style={{ gap: wide ? 28 : 12 }}>
               {wide ? ([['Trips', goTrips], ['Safety', goSafety], ['Host a trip', () => router.push('/post-trip')]] as [string, () => void][]).map(([l, fn]) => (
                 <Pressable key={l} onPress={fn} accessibilityRole="link" style={styles.navBox}><Text style={styles.nav}>{l}</Text></Pressable>
               )) : null}
               <Pressable onPress={() => router.push('/sign-in')} accessibilityRole="link" style={styles.navBox} testID="login"><Text style={styles.nav}>Log in</Text></Pressable>
-              <Button title="Sign up" size="sm" onPress={() => router.push('/sign-in')} style={{ minHeight: 44 }} testID="signup" />
+              <Button title="Sign up" size="sm" kind="light" onPress={() => router.push('/sign-in')} style={{ minHeight: 44, backgroundColor: BRAND.marigold }} testID="signup" />
             </Row>
           </View>
         </SafeAreaView>
 
-        {/* Hero */}
-        <View style={[section, { paddingTop: wide ? 72 : 36, gap: 22, alignItems: wide ? 'center' : 'flex-start' }]}>
-          <FadeIn>
-            <View style={styles.kicker}><View style={styles.kickerDot} /><Text style={styles.kickerText}>Weekend group trips from Bengaluru</Text></View>
-          </FadeIn>
-          <FadeIn delay={80}>
-            <Text style={[styles.hero, { fontSize: heroSize, lineHeight: heroSize * 0.98, letterSpacing: -heroSize * 0.05, textAlign: wide ? 'center' : 'left', maxWidth: wide ? 900 : undefined }]}>
-              Travel with people who travel like you.
-            </Text>
-          </FadeIn>
-          <FadeIn delay={160}>
-            <Text style={[styles.lede, wide && { textAlign: 'center', maxWidth: 560 }]}>Small trips run by verified hosts. See who’s going, and why you’d get along, before you say yes.</Text>
-          </FadeIn>
-          <FadeIn delay={220}>
-            <Row style={{ gap: 10, flexWrap: 'wrap' }}>
-              <Button title="Browse trips" size="lg" onPress={goTrips} iconRight="arrow-down" />
-              <Button title="Sign up free" size="lg" kind="outline" onPress={() => router.push('/sign-in')} />
-            </Row>
-          </FadeIn>
-        </View>
+        {/* Hero: sunrise over the Ghats, in the colours of the logo */}
+        <DawnHero wide={wide} mid={mid} width={width} pad={pad} onBrowse={goTrips} />
 
         {/* Collage */}
-        <View style={{ height: wide ? 520 : 430, overflow: 'hidden', marginTop: 36 }}>
+        <View style={{ height: wide ? 520 : 430, overflow: 'hidden', marginTop: 8 }}>
           <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'center', paddingTop: 8 }}>
             {(wide ? COLLAGE : COLLAGE.slice(0, 3)).map((col, i) => (
               <View key={i} style={{ marginTop: [0, 44, 18, 60, 8][i] }}>
@@ -294,16 +347,20 @@ export default function Landing() {
           </Row>
         </View>
 
-        {/* Footer */}
-        <View style={styles.footer}>
-          <View style={[section, { gap: 20 }]}>
-            <Logo size={24} />
+        {/* Footer: big brand band */}
+        <LinearGradient colors={[BRAND.night, '#2A2050']} style={styles.footer}>
+          <View style={[section, { gap: 22 }]}>
+            <Row style={{ gap: wide ? 22 : 14, alignItems: 'center' }}>
+              <BrandMark size={wide ? 96 : 64} />
+              <Text style={[styles.footWord, { fontSize: wide ? 96 : 54, letterSpacing: wide ? -4 : -2.2 }]}>Sanchari</Text>
+            </Row>
+            <Text style={styles.footTag}>Find your people before you pack your bags.</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 22, rowGap: 10 }}>
               {FOOT.map(([l, fn]) => <Pressable key={l} onPress={fn} accessibilityRole="link" style={styles.footBox}><Text style={styles.footLink}>{l}</Text></Pressable>)}
             </View>
             <Text style={styles.footSmall}>Made in Bengaluru for weekend travellers. 18+ only. © 2026 Sanchari.</Text>
           </View>
-        </View>
+        </LinearGradient>
       </ScrollView>
       <SignUpWall visible={!signedIn && tripViews.length >= 3} />
     </View>
@@ -311,9 +368,9 @@ export default function Landing() {
 }
 
 const styles = StyleSheet.create({
-  headerWrap: { backgroundColor: 'rgba(247,245,243,0.96)', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
+  headerWrap: { backgroundColor: 'rgba(28,26,58,0.97)' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12 },
-  nav: { fontFamily: F.bodySemi, fontSize: 14.5, color: C.ink },
+  nav: { fontFamily: F.bodySemi, fontSize: 14.5, color: BRAND.cream },
   kicker: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', borderWidth: 1, borderColor: C.line, backgroundColor: C.white, borderRadius: R.pill, paddingVertical: 6, paddingHorizontal: 12 },
   kickerDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.accent },
   kickerText: { fontFamily: F.bodySemi, fontSize: 12.5, color: C.ink },
@@ -349,7 +406,7 @@ const styles = StyleSheet.create({
   quote: { width: 290, minHeight: 210, backgroundColor: C.white, borderRadius: R.lg, padding: 20, gap: 8, borderWidth: 1, borderColor: C.line },
   quoteMark: { fontFamily: F.display, fontSize: 40, lineHeight: 40, color: C.ink, height: 26 },
   quoteText: { fontFamily: F.bodyMed, fontSize: 16, lineHeight: 23, color: C.ink, letterSpacing: -0.2 },
-  safety: { backgroundColor: C.ink, borderRadius: R.xl, padding: 24, gap: 24 },
+  safety: { backgroundColor: BRAND.night, borderRadius: R.xl, padding: 24, gap: 24 },
   sosArt: { width: 130, height: 130, alignItems: 'center', justifyContent: 'center' },
   sosRing: { position: 'absolute', backgroundColor: '#E5483B' },
   sosCore: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#E5483B', alignItems: 'center', justifyContent: 'center' },
@@ -357,7 +414,14 @@ const styles = StyleSheet.create({
   safetyText: { fontFamily: F.body, fontSize: 15, lineHeight: 22, color: '#E7E4DF', flex: 1 },
   navBox: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
   footBox: { minHeight: 44, justifyContent: 'center' },
-  footer: { marginTop: 24, paddingTop: 32, paddingBottom: 48, borderTopWidth: 1, borderTopColor: C.line },
-  footLink: { fontFamily: F.bodySemi, fontSize: 14, color: C.ink },
-  footSmall: { fontFamily: F.body, fontSize: 12.5, color: C.muted },
+  footer: { marginTop: 24, paddingTop: 48, paddingBottom: 56 },
+  footWord: { fontFamily: F.display, color: BRAND.cream },
+  footTag: { fontFamily: F.bodyMed, fontSize: 18, lineHeight: 26, color: BRAND.sun },
+  footLink: { fontFamily: F.bodySemi, fontSize: 14, color: BRAND.cream },
+  footSmall: { fontFamily: F.body, fontSize: 12.5, color: 'rgba(255,244,222,0.7)' },
+  heroWord: { fontFamily: F.display, color: BRAND.cream, textAlign: 'center' },
+  heroHead: { fontFamily: F.display, color: '#FFFFFF', textAlign: 'center' },
+  heroLede: { fontFamily: F.body, fontSize: 17, lineHeight: 26, color: 'rgba(255,244,222,0.9)', textAlign: 'center', maxWidth: 540 },
+  kickerDark: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: 'rgba(255,244,222,0.3)', backgroundColor: 'rgba(255,244,222,0.08)', borderRadius: R.pill, paddingVertical: 6, paddingHorizontal: 12 },
+  kickerDarkText: { fontFamily: F.bodySemi, fontSize: 12.5, color: BRAND.cream },
 });

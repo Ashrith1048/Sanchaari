@@ -87,3 +87,21 @@ export const ART: Record<string, ArtPalette> = {
 };
 
 export const artFor = (dest: string): ArtPalette => ART[dest] ?? ART.Bengaluru;
+
+// ---- Brand theme: "Ghat dawn" ----------------------------------------------------------------
+// The Sanchari mark is a sunrise over two Western Ghats ridges with a winding road (an "S") leading
+// to the sun. The landing hero, header, footer, logo, icons and link preview share this palette:
+// night indigo → plum → coral → marigold, with Ghat Green kept for the near ridge and trust marks.
+export const BRAND = {
+  night: '#1C1A3A',
+  plum: '#5A3466',
+  coral: '#E8735A',
+  marigold: '#F4B544',
+  sun: '#FFD27A',
+  cream: '#FFF4DE',
+  ridge: '#4A2E5C',
+  ghat: '#17694F',
+  ghatDeep: '#0F4C39',
+};
+export const SKY = [BRAND.night, BRAND.plum, BRAND.coral, BRAND.marigold] as const;
+export const SKY_STOPS = [0, 0.45, 0.78, 1] as const;

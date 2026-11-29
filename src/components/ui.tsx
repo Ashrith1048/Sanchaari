@@ -8,6 +8,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { BrandMark, Wordmark } from '@/components/Brand';
 import { C, F, R, S, SH } from '@/theme';
 
 export const MAX_W = 560;
@@ -271,17 +272,7 @@ export function Stars({ value, size = 12 }: { value: number; size?: number }) {
 
 /** Sanchari mark: a winding road through a circle. */
 export function Logo({ size = 28, dark = true, word = true }: { size?: number; dark?: boolean; word?: boolean }) {
-  const fg = dark ? C.ink : C.white, inv = dark ? C.white : C.ink;
-  return (
-    <Row style={{ gap: 8 }}>
-      <Svg width={size} height={size} viewBox="0 0 32 32">
-        <Circle cx={16} cy={16} r={16} fill={fg} />
-        <Path d="M9 25 C 9 18, 23 19, 22 13 C 21.4 9.5, 14 10, 14 6.5" stroke={inv} strokeWidth={3} fill="none" strokeLinecap="round" />
-        <Circle cx={14} cy={6.5} r={2.2} fill={inv} />
-      </Svg>
-      {word ? <Text style={{ fontFamily: F.display, fontSize: size * 0.72, letterSpacing: -0.9, color: fg }}>Sanchari</Text> : null}
-    </Row>
-  );
+  return word ? <Wordmark size={size} light={!dark} /> : <BrandMark size={size} />;
 }
 
 /** Inline status line for results and errors next to the button that caused them. */

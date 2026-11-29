@@ -4,34 +4,34 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 
-const INK = '#111110', PAPER = '#F7F5F3', ACCENT = '#17694F';
-const mark = (size, pad = 0) => {
-  const r = (size - pad * 2) / 2, c = size / 2, s = (size - pad * 2) / 32;
-  const t = (x, y) => `${pad + x * s},${pad + y * s}`;
-  return `<circle cx="${c}" cy="${c}" r="${r}" fill="${INK}"/>
-  <path d="M${t(9, 25)} C${t(9, 18)} ${t(23, 19)} ${t(22, 13)} C${t(21.4, 9.5)} ${t(14, 10)} ${t(14, 6.5)}" stroke="#fff" stroke-width="${3 * s}" fill="none" stroke-linecap="round"/>
-  <circle cx="${pad + 14 * s}" cy="${pad + 6.5 * s}" r="${2.2 * s}" fill="#fff"/>`;
-};
-const icon = (size, maskable) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-  ${maskable ? `<rect width="${size}" height="${size}" fill="${PAPER}"/>${mark(size, size * 0.18)}` : mark(size)}</svg>`;
+const INK = '#111110';
+const B = { night: '#1C1A3A', plum: '#5A3466', coral: '#E8735A', marigold: '#F4B544', sun: '#FFD27A', cream: '#FFF4DE', ridge: '#4A2E5C', ghat: '#17694F' };
+// Same paths as src/components/Brand.tsx (64-unit grid).
+const FAR = 'M0 38 C10 33 18 35 26 31 C34 27 44 31 52 28 C57 26 61 27 64 28 V64 H0 Z';
+const NEAR = 'M0 47 C10 42 20 46 30 42 C40 38 50 42 64 39 V64 H0 Z';
+const ROAD = 'M18 64 C17 56 40 56 40 50 C40 45 28 46 30 40';
+const sky = (id) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${B.night}"/><stop offset="0.45" stop-color="${B.plum}"/><stop offset="0.78" stop-color="${B.coral}"/><stop offset="1" stop-color="${B.marigold}"/></linearGradient>`;
+// The mark at `size` px, drawn at x,y. rx 0 for full-bleed (maskable) icons.
+const mark = (size, x = 0, y = 0, rx = 18, id = 'm') => `<g transform="translate(${x},${y}) scale(${size / 64})"><defs>${sky(id)}<clipPath id="${id}c"><rect width="64" height="64" rx="${rx}"/></clipPath></defs>
+  <g clip-path="url(#${id}c)"><rect width="64" height="64" fill="url(#${id})"/>
+  <circle cx="12" cy="11" r="1.1" fill="${B.cream}" opacity="0.8"/><circle cx="21" cy="7" r="0.8" fill="${B.cream}" opacity="0.6"/><circle cx="8" cy="20" r="0.7" fill="${B.cream}" opacity="0.5"/>
+  <circle cx="42" cy="27" r="14" fill="${B.sun}" opacity="0.22"/><circle cx="42" cy="27" r="9" fill="${B.sun}"/>
+  <path d="${FAR}" fill="${B.ridge}"/><path d="${NEAR}" fill="${B.ghat}"/>
+  <path d="${ROAD}" stroke="${B.cream}" stroke-width="4.2" fill="none" stroke-linecap="round"/></g></g>`;
+const icon = (size, maskable) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${maskable ? mark(size, 0, 0, 0) : mark(size)}</svg>`;
 
 const og = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-  <rect width="1200" height="630" fill="${PAPER}"/>
-  <g transform="translate(640,0)">
-    <rect width="560" height="630" fill="#DCE3D6"/>
-    <circle cx="380" cy="150" r="70" fill="#F3EEDC"/>
-    <path d="M0,330 C90,270 170,300 260,250 S430,210 560,260 L560,630 L0,630Z" fill="#A9BBA6"/>
-    <path d="M0,420 C110,360 220,400 320,350 S480,330 560,370 L560,630 L0,630Z" fill="#6F8F70"/>
-    <path d="M0,510 C120,470 240,500 360,460 S500,450 560,470 L560,630 L0,630Z" fill="#36573F"/>
-    <path d="M120,630 C140,560 300,560 290,500 C284,465 220,470 225,430" stroke="#F3EEDC" stroke-width="14" fill="none" stroke-linecap="round"/>
-  </g>
-  <g transform="translate(72,74)">${mark(64)}</g>
-  <text x="152" y="120" font-family="Plus Jakarta Sans, Helvetica, Arial, sans-serif" font-weight="800" font-size="44" letter-spacing="-2" fill="${INK}">Sanchari</text>
-  <text font-family="Plus Jakarta Sans, Helvetica, Arial, sans-serif" font-weight="800" font-size="70" letter-spacing="-3.5" fill="${INK}">
-    <tspan x="72" y="290">Travel with people</tspan><tspan x="72" y="368">who travel like you.</tspan></text>
-  <text x="72" y="452" font-family="Plus Jakarta Sans, Helvetica, Arial, sans-serif" font-weight="500" font-size="28" fill="#3B3936">Weekend group trips from Bengaluru.</text>
-  <rect x="72" y="500" width="300" height="52" rx="26" fill="${ACCENT}"/>
-  <text x="222" y="534" text-anchor="middle" font-family="Plus Jakarta Sans, Helvetica, Arial, sans-serif" font-weight="700" font-size="22" fill="#fff">Verified hosts · 18+</text>
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${B.night}"/><stop offset="0.5" stop-color="${B.plum}"/><stop offset="0.82" stop-color="${B.coral}"/><stop offset="1" stop-color="${B.marigold}"/></linearGradient></defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <circle cx="900" cy="420" r="230" fill="${B.sun}" opacity="0.16"/><circle cx="900" cy="420" r="140" fill="${B.sun}"/>
+  <path d="M0,430 C190,350 340,390 500,330 S860,300 1200,350 L1200,630 L0,630Z" fill="${B.ridge}"/>
+  <path d="M0,500 C200,440 400,490 600,445 S960,420 1200,450 L1200,630 L0,630Z" fill="${B.ghat}"/>
+  <path d="M330,630 C320,560 760,560 760,500 C760,455 560,465 590,420" stroke="${B.cream}" stroke-width="18" fill="none" stroke-linecap="round" opacity="0.95"/>
+  ${mark(112, 72, 64, 18, 'o')}
+  <text x="206" y="146" font-family="Plus Jakarta Sans, Helvetica, Arial, sans-serif" font-weight="800" font-size="84" letter-spacing="-4" fill="${B.cream}">Sanchari</text>
+  <text font-family="Plus Jakarta Sans, Helvetica, Arial, sans-serif" font-weight="800" font-size="56" letter-spacing="-2.5" fill="#fff">
+    <tspan x="72" y="262">Travel with people</tspan><tspan x="72" y="326">who travel like you.</tspan></text>
+  <text x="72" y="382" font-family="Plus Jakarta Sans, Helvetica, Arial, sans-serif" font-weight="500" font-size="26" fill="${B.cream}">Weekend group trips from Bengaluru · verified hosts · 18+</text>
 </svg>`;
 
 (async () => {
