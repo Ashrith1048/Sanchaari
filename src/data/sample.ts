@@ -22,6 +22,8 @@ export type Traveller = {
   photoCount: number;
   badges: string[]; // shown badges, up to 3
   isPublic: boolean;
+  avatarUrl?: string; // real members: signed URL of their uploaded photo
+  real?: boolean; // true for members loaded from the database, absent for sample people
 };
 
 export type Trip = {
@@ -53,6 +55,13 @@ export type Trip = {
   summary?: string;
   stay?: string;
   transport?: string;
+  // Database trips (absent on sample trips)
+  source?: 'sample' | 'db';
+  status?: 'draft' | 'open' | 'full' | 'cancelled' | 'completed';
+  coverUrl?: string;
+  hostName?: string;
+  hostAvatarUrl?: string;
+  category?: string;
 };
 
 export type Review = { hostId: string; by: string; trip: string; rating: number; text: string; when: string };
@@ -343,7 +352,13 @@ export const fmtDates = (a: string, b: string) => {
   return `${day(d1)} – ${day(d2)} ${d2.toLocaleDateString('en-IN', { month: 'short' })}`;
 };
 export const rupees = (n: number) => '₹' + n.toLocaleString('en-IN');
-export const travellerById = (id: string) => TRAVELLERS.find((t) => t.id === id)!;
+// Placeholder for someone we can't load (deleted account, or a real member not visible to you).
+const UNKNOWN: Traveller = {
+  id: 'unknown', firstName: 'Sanchari member', age: 0, city: '', occupation: '', color: '#999', verified: { phone: false, id: false, rider: false },
+  level: 'Explorer', tripsDone: 0, styles: [], pace: 'Balanced', budget: [0, 0], languages: [], interests: [], pastPlaces: [], prompts: [], photoCount: 0, badges: [], isPublic: false,
+};
+export const travellerById = (id: string): Traveller => TRAVELLERS.find((t) => t.id === id) ?? { ...UNKNOWN, id };
+export const isSampleTraveller = (id: string) => TRAVELLERS.some((t) => t.id === id);
 export const tripById = (id: string) => TRIPS.find((t) => t.id === id);
 
 // ---- v2 enrichments ----------------------------------------------------------------------------
@@ -360,7 +375,7 @@ const EXTRA_MEMBERS: Record<string, string[]> = {
   'gokarna-dec19': ['arjun', 'kavya', 'nisha', 'karthik', 'rohan'],
   'hampi-dec26': ['divya', 'farah'],
 };
-TRIPS.forEach((t) => { Object.assign(t, EXTRA[t.id] ?? {}); if (EXTRA_MEMBERS[t.id]) t.memberIds = EXTRA_MEMBERS[t.id]; });
+TRIPS.forEach((t) => { t.source = 'sample'; Object.assign(t, EXTRA[t.id] ?? {}); if (EXTRA_MEMBERS[t.id]) t.memberIds = EXTRA_MEMBERS[t.id]; });
 TRAVELLERS.forEach((t) => { t.handle = t.handle ?? `${t.firstName.toLowerCase()}.${t.city.split(',')[0].toLowerCase().replace(/[^a-z]/g, '').slice(0, 6)}`; });
 
 export const REVIEWS: Review[] = [

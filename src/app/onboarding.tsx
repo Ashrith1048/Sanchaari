@@ -1,11 +1,13 @@
 import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Art } from '@/components/Art';
-import { Avatar, Button, Chip, FadeIn, Field, IconButton, Label, MAX_W, Meter, Muted, Row, Segmented } from '@/components/ui';
+import { AvatarPicker } from '@/components/Bits';
+import { Button, Chip, FadeIn, Field, IconButton, Label, MAX_W, Meter, Muted, Notice, Row, Segmented } from '@/components/ui';
+import { friendly } from '@/lib/db';
 import { LANGUAGES, PROMPTS, STYLE_TAGS, handleOf } from '@/data/sample';
 import { EMPTY_PROFILE, profileComplete, useStore, type MyProfile } from '@/lib/store';
 import { C, F, R, S, SH } from '@/theme';
@@ -27,8 +29,15 @@ export default function Onboarding() {
   const store = useStore();
   const insets = useSafeAreaInsets();
   const [p, setP] = useState<MyProfile>(store.profile ?? EMPTY_PROFILE);
+  const touched = useRef(false);
+  useEffect(() => { if (store.profile && !touched.current) setP(store.profile); }, [store.profile]);
+  useEffect(() => { if (store.ready && !store.signedIn) router.replace('/sign-in'); }, [store.ready, store.signedIn]);
   const [step, setStep] = useState(0);
-  const set = (patch: Partial<MyProfile>) => setP((c) => ({ ...c, ...patch }));
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+  const age = Number(p.age);
+  const ageBad = !!p.age && (age < 18 || age > 99);
+  const set = (patch: Partial<MyProfile>) => { touched.current = true; setP((c) => ({ ...c, ...patch })); };
   const toggle = (key: 'styles' | 'languages' | 'interests' | 'pastPlaces', v: string) =>
     set({ [key]: p[key].includes(v) ? p[key].filter((x) => x !== v) : [...p[key], v] } as Partial<MyProfile>);
   const bike = (patch: Partial<NonNullable<MyProfile['bike']>>) => set({ bike: { name: p.bike?.name ?? '', model: p.bike?.model ?? '', style: p.bike?.style ?? '', mods: p.bike?.mods ?? '', ...patch } });
@@ -41,15 +50,23 @@ export default function Onboarding() {
     'Riders can add a bike card. It shows on your profile and earns rider badges.',
   ];
   const canNext = [
-    !!p.firstName.trim() && Number(p.age) >= 18 && !!p.city.trim(),
+    !!p.firstName.trim() && age >= 18 && age <= 99 && !!p.city.trim(),
     p.styles.length >= 2 && p.interests.length >= 2,
     p.prompts.length === 3 && p.prompts.every((x) => x.a.trim().length > 0) && p.bio.trim().length >= 10,
     true,
   ][step];
   const finish = async () => {
-    await store.saveProfile({ ...p, interests: [...new Set([...p.interests, ...p.styles])] });
-    router.replace('/explore');
+    if (saving) return;
+    setSaving(true); setErr('');
+    try {
+      await store.saveProfile({ ...p, firstName: p.firstName.trim(), city: p.city.trim(), interests: [...new Set([...p.interests, ...p.styles])] });
+      store.notify(store.profile ? 'Profile saved.' : 'Welcome to Sanchari!');
+      router.replace('/explore');
+    } catch (e) { setErr(friendly(e)); } finally { setSaving(false); }
   };
+  const missingHint = [
+    !p.firstName.trim() ? 'your first name' : '', !p.age ? 'your age' : ageBad ? 'an age between 18 and 99' : '', !p.city.trim() ? 'your area' : '',
+  ].filter(Boolean);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }} edges={['top', 'left', 'right']}>
@@ -70,23 +87,21 @@ export default function Onboarding() {
           {step === 0 && (
             <>
               <View style={styles.photoRow}>
-                <View style={styles.photo}>
-                  {p.firstName ? <Avatar name={p.firstName} size={96} /> : <Feather name="camera" size={26} color={C.muted} />}
-                  <View style={styles.photoPlus}><Feather name="plus" size={14} color={C.white} /></View>
-                </View>
+                <AvatarPicker name={p.firstName} size={96} url={p.avatarUrl} onPicked={(url, path) => set({ avatarUrl: url, avatarPath: path ?? p.avatarPath })} />
                 <View style={{ flex: 1, gap: 4 }}>
                   <Text style={styles.cardTitle}>{p.firstName || 'Your name'}{p.age ? `, ${p.age}` : ''}</Text>
                   <Muted>{handleOf(p.firstName)}</Muted>
-                  <Text style={styles.hint}>Photo upload comes in the next build</Text>
+                  <Text style={styles.hint}>{p.avatarUrl ? 'Tap the photo to change it' : 'Tap to add a clear photo of your face. You need one to join trips.'}</Text>
                 </View>
               </View>
               <Field label="First name" value={p.firstName} onChangeText={(v) => set({ firstName: v })} placeholder="Shown to other travellers" />
               <Row style={{ gap: S.md, alignItems: 'flex-start' }}>
-                <View style={{ flex: 1 }}><Field label="Age" value={p.age} onChangeText={(v) => set({ age: v.replace(/\D/g, '') })} keyboardType="number-pad" maxLength={2} placeholder="18+" error={!!p.age && Number(p.age) < 18} /></View>
+                <View style={{ flex: 1 }}><Field label="Age" value={p.age} onChangeText={(v) => set({ age: v.replace(/\D/g, '') })} keyboardType="number-pad" maxLength={2} placeholder="18+" error={ageBad} /></View>
                 <View style={{ flex: 2.2 }}><Field label="Area and city" value={p.city} onChangeText={(v) => set({ city: v })} placeholder="e.g. HSR Layout, Bengaluru" /></View>
               </Row>
               <Field label="Occupation (optional)" value={p.occupation} onChangeText={(v) => set({ occupation: v })} placeholder="e.g. Product designer" />
-              {p.age && Number(p.age) < 18 ? <Text style={styles.err}>Sanchari is for people 18 and older.</Text> : null}
+              {p.age && age < 18 ? <Text style={styles.err} accessibilityRole="alert">Sanchari is for people 18 and older.</Text> : p.age && age > 99 ? <Text style={styles.err} accessibilityRole="alert">Check your age.</Text> : null}
+              {!canNext && missingHint.length ? <Text style={styles.hint}>To continue, add {missingHint.join(', ')}.</Text> : null}
             </>
           )}
 
@@ -110,7 +125,7 @@ export default function Onboarding() {
                 <View key={pr.q} style={[styles.prompt, SH.sm]}>
                   <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                     <Text style={styles.promptQ}>{pr.q}</Text>
-                    <Text onPress={() => set({ prompts: p.prompts.filter((_, j) => j !== i) })} style={styles.remove} accessibilityRole="button">Remove</Text>
+                    <Text onPress={() => set({ prompts: p.prompts.filter((_, j) => j !== i) })} style={styles.remove} accessibilityRole="button" accessibilityLabel={`Remove prompt: ${pr.q}`}>Remove</Text>
                   </Row>
                   <TextInput value={pr.a} onChangeText={(v) => set({ prompts: p.prompts.map((x, j) => (j === i ? { ...x, a: v } : x)) })} maxLength={120}
                     placeholder="Your answer" placeholderTextColor={C.faint} style={styles.promptA} accessibilityLabel={`Answer: ${pr.q}`} />
@@ -149,18 +164,19 @@ export default function Onboarding() {
                   <Text style={styles.cardTitle}>Public profile</Text>
                   <Muted style={{ fontSize: 13 }}>Off: only accepted Sanchaaris see your photos and prompts.</Muted>
                 </View>
-                <Switch value={p.isPublic} onValueChange={(v) => set({ isPublic: v })} trackColor={{ true: C.accent, false: C.surface3 }} thumbColor="#fff" />
+                <Switch value={p.isPublic} onValueChange={(v) => set({ isPublic: v })} accessibilityLabel="Public profile" trackColor={{ true: C.accent, false: C.surface3 }} thumbColor="#fff" />
               </View>
             </>
           )}
         </FadeIn>
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
+        {err ? <View style={{ maxWidth: MAX_W - 40, width: '100%', alignSelf: 'center', marginBottom: 10 }}><Notice tone="error" text={err} /></View> : null}
         <View style={styles.footerInner}>
           {step > 0 ? <Button title="Back" kind="outline" onPress={() => setStep(step - 1)} style={{ flex: 1 }} /> : null}
           {step < steps.length - 1
-            ? <Button title="Continue" disabled={!canNext} onPress={() => setStep(step + 1)} style={{ flex: 2 }} iconRight="arrow-right" />
-            : <Button title={profileComplete({ ...p }) ? 'Finish profile' : 'Finish'} onPress={finish} style={{ flex: 2 }} icon="check" />}
+            ? <Button title="Continue" disabled={!canNext} onPress={() => setStep(step + 1)} style={{ flex: 2 }} iconRight="arrow-right" testID="continue" />
+            : <Button title={profileComplete({ ...p }) ? 'Finish profile' : 'Finish'} onPress={finish} loading={saving} style={{ flex: 2 }} icon="check" testID="finish" />}
         </View>
       </View>
     </SafeAreaView>
@@ -184,7 +200,7 @@ const styles = StyleSheet.create({
   prompt: { backgroundColor: C.white, borderRadius: R.lg, padding: 16, gap: 8, borderWidth: 1, borderColor: C.line },
   promptQ: { fontFamily: F.bodySemi, fontSize: 13.5, color: C.muted, flex: 1 },
   promptA: { ...({ outlineStyle: 'none' } as object), fontFamily: F.bodyBold, fontSize: 18, color: C.ink, paddingVertical: 6, letterSpacing: -0.3 },
-  remove: { fontFamily: F.bodySemi, fontSize: 13, color: C.ink, textDecorationLine: 'underline' },
+  remove: { fontFamily: F.bodySemi, fontSize: 13, color: C.ink, textDecorationLine: 'underline', padding: 12, margin: -12 },
   rider: { backgroundColor: C.white, borderRadius: R.lg, overflow: 'hidden', borderWidth: 1, borderColor: C.line },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: C.white, borderRadius: R.lg, padding: 16, borderWidth: 1, borderColor: C.line },
   toggleIcon: { width: 38, height: 38, borderRadius: 19, backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center' },

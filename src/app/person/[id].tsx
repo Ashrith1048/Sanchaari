@@ -1,38 +1,80 @@
 import Feather from '@expo/vector-icons/Feather';
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useRef, useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Art } from '@/components/Art';
 import { Stamp, StampLabel } from '@/components/Stamp';
-import { Avatar, Body, Button, FadeIn, H2, H3, IconButton, MAX_W, Muted, Pill, Ring, Row, Screen, Sheet, Verified } from '@/components/ui';
-import { LOCATION_BADGES, TRAVELLERS } from '@/data/sample';
-import { compatibility } from '@/lib/compat';
+import { ReportSheet } from '@/components/Bits';
+import { Avatar, Body, Button, FadeIn, H2, H3, IconButton, MAX_W, Muted, Notice, Pill, Ring, Row, Screen, Sheet, Verified } from '@/components/ui';
+import { LOCATION_BADGES, isSampleTraveller, type Traveller } from '@/data/sample';
+import { friendly } from '@/lib/db';
+import { SITE_URL, copyText, openExternal, shareLink, whatsappUrl } from '@/lib/media';
 import { useStore } from '@/lib/store';
 import { C, F, R, SH } from '@/theme';
 
 export default function Person() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const t = TRAVELLERS.find((x) => x.id === String(id));
+  const pid = String(id);
   const store = useStore();
+  const [t, setT] = useState<Traveller | null | undefined>(() => (isSampleTraveller(pid) ? store.personById(pid) : store.members.find((m) => m.id === pid)));
+  const [loadErr, setLoadErr] = useState('');
   const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState('');
   const [menu, setMenu] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const y = useRef(new Animated.Value(0)).current;
   const insets = useSafeAreaInsets();
-  if (!t || !store.profile) return <Screen><H2>Traveller not found</H2></Screen>;
-  const c = compatibility(store.profile, t);
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/people'));
+
+  const load = () => {
+    setLoadErr(''); setT(undefined);
+    store.loadPerson(pid).then((x) => setT(x)).catch((e) => { setLoadErr(friendly(e)); setT(null); });
+  };
+  useEffect(() => { if (t === undefined) load(); }, [pid]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (t === undefined || !store.profile) {
+    return <Screen><View style={{ paddingTop: 80, alignItems: 'center', gap: 12 }}><ActivityIndicator color={C.ink} /><Muted>Loading profile…</Muted></View></Screen>;
+  }
+  if (!t) {
+    return (
+      <Screen style={{ gap: 14, paddingTop: 24 }}>
+        <IconButton name="arrow-left" label="Back" onPress={back} />
+        <H2>Traveller not found</H2>
+        <Muted>{loadErr || 'This profile is private, was removed, or the link is wrong.'}</Muted>
+        {loadErr ? <Button title="Try again" icon="refresh-cw" kind="outline" onPress={load} /> : null}
+        <Button title="See travellers" onPress={() => router.replace('/people')} />
+      </Screen>
+    );
+  }
+  const c = store.matchFor(t);
   const state = store.requests[t.id] ?? 'none';
   const unlocked = state === 'connected' || t.isPublic;
   const me = store.profile;
   const shared = [...new Set([...t.interests, ...t.styles])].filter((x) => me.interests.includes(x) || me.styles.includes(x));
   const sharedPlaces = t.pastPlaces.filter((x) => me.pastPlaces.includes(x));
-  const send = () => {
-    const r = store.sendRequest(t.id);
-    setMsg(r.ok ? `Request sent. ${t.firstName} sees your photo, first name, badges and your ${c.pct}% match.` : `You've used all ${store.dailyLimit} requests for today. You can send more tomorrow.`);
+  const sample = isSampleTraveller(t.id);
+  const act = async (key: string, fn: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(key);
+    try { await fn(); } catch (e) { setMsg(''); store.notify(friendly(e), 'error'); } finally { setBusy(''); }
   };
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/people'));
+  const send = () => act('send', async () => {
+    const r = await store.sendRequest(t.id);
+    setMsg(r.ok ? `Request sent. ${t.firstName} sees your photo, first name, badges and your ${c.pct}% match.${sample ? ' (Sample profile: nothing was sent.)' : ''}` : `You've used all ${store.dailyLimit} requests for today. You can send more tomorrow.`);
+  });
+  const withdraw = () => act('withdraw', async () => { await store.withdrawRequest(t.id); setMsg('Request withdrawn.'); });
+  const remove = () => act('remove', async () => { await store.removeConnection(t.id); setMsg(`Removed. ${t.firstName} isn't notified.`); });
+  const doBlock = () => act('block', async () => { await store.block(t.id); setMenu(false); store.notify(`${t.firstName} is blocked. Undo from Me → Blocked people.`); router.replace('/people'); });
+  const link = `${SITE_URL}/person/${encodeURIComponent(t.id)}`;
+  const share = async () => {
+    setMenu(false);
+    const r = await shareLink(`${t.firstName} on Sanchari`, `Travel with ${t.firstName} on Sanchari`, link);
+    if (r === 'copied') store.notify('Profile link copied. Only signed-in members can open it.');
+    else if (r === 'failed') store.notify('Could not share. Copy this link: ' + link, 'error');
+  };
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
@@ -40,11 +82,12 @@ export default function Person() {
         onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: false })}>
         <Art dest={t.pastPlaces[0] ?? 'Coorg'} seed={t.id + 'cover'} style={{ height: 200 }} />
         <View style={styles.body}>
-          <View style={styles.avatarWrap}><Avatar name={t.firstName} size={104} /></View>
+          <View style={styles.avatarWrap}><Avatar name={t.firstName} size={104} uri={t.avatarUrl} /></View>
           <FadeIn style={{ gap: 6 }}>
             <Row style={{ gap: 7 }}><Text style={styles.name}>{t.firstName}, {t.age}</Text>{t.verified.id ? <Verified size={20} /> : null}</Row>
-            <Text style={styles.handle}>@{t.handle}</Text>
-            <Muted>{t.occupation} · {t.city}</Muted>
+            {t.handle ? <Text style={styles.handle}>@{t.handle}</Text> : null}
+            <Muted>{[t.occupation, t.city].filter(Boolean).join(' · ')}</Muted>
+            {sample ? <Pill tone="line" icon="info" label="Sample profile" /> : null}
           </FadeIn>
           <Row style={{ flexWrap: 'wrap', gap: 6 }}>
             <Pill tone="ink" label={`${t.level} · ${t.tripsDone} trips`} />
@@ -82,7 +125,7 @@ export default function Person() {
           ) : null}
 
           {/* Badges */}
-          <View style={{ gap: 12 }}>
+          {t.badges.length ? <View style={{ gap: 12 }}>
             <H3>Badges</H3>
             <Row style={{ justifyContent: 'space-between' }}>
               {t.badges.map((b, i) => {
@@ -95,13 +138,13 @@ export default function Person() {
                 );
               })}
             </Row>
-          </View>
+          </View> : null}
 
           {/* Action */}
           <View style={{ gap: 10 }}>
-            {state === 'none' && <Button title="Send Sanchari request" size="lg" icon="user-plus" onPress={send} />}
-            {state === 'sent' && <Button title="Request sent" size="lg" kind="outline" icon="clock" disabled />}
-            {state === 'connected' && <Button title="Remove Sanchaari" size="lg" kind="outline" onPress={() => { store.removeConnection(t.id); setMsg(`Removed. ${t.firstName} isn't notified.`); }} />}
+            {state === 'none' && <Button title="Send Sanchari request" size="lg" icon="user-plus" onPress={send} loading={busy === 'send'} testID="send-request" />}
+            {state === 'sent' && <Button title="Request sent · Withdraw" size="lg" kind="outline" icon="clock" onPress={withdraw} loading={busy === 'withdraw'} testID="withdraw-request" />}
+            {state === 'connected' && <Button title="Remove Sanchaari" size="lg" kind="outline" onPress={remove} loading={busy === 'remove'} testID="remove-connection" />}
             {msg ? <FadeIn><View style={styles.msg}><Feather name="info" size={15} color={C.accentInk} /><Text style={styles.msgText}>{msg}</Text></View></FadeIn> : null}
             {state === 'none' ? <Muted style={{ textAlign: 'center', fontSize: 12.5 }}>{store.dailyLimit - store.sentToday} of {store.dailyLimit} requests left today</Muted> : null}
           </View>
@@ -119,8 +162,8 @@ export default function Person() {
               <View style={[styles.card, SH.sm]}>
                 <H3>Travel style</H3>
                 <Row style={{ flexWrap: 'wrap', gap: 6 }}>{t.styles.map((s) => <Pill key={s} tone="line" label={s} />)}<Pill tone="ink" label={`${t.pace} pace`} /></Row>
-                <Muted>Budget ₹{t.budget[0].toLocaleString('en-IN')}–{t.budget[1].toLocaleString('en-IN')} · Speaks {t.languages.join(', ')}</Muted>
-                <Muted>Been to {t.pastPlaces.join(', ')}</Muted>
+                <Muted>Budget ₹{t.budget[0].toLocaleString('en-IN')}–{t.budget[1].toLocaleString('en-IN')}{t.languages.length ? ` · Speaks ${t.languages.join(', ')}` : ''}</Muted>
+                {t.pastPlaces.length ? <Muted>Been to {t.pastPlaces.join(', ')}</Muted> : null}
               </View>
               {t.bike ? (
                 <View style={[styles.card, SH.sm, { padding: 0, overflow: 'hidden' }]}>
@@ -132,28 +175,26 @@ export default function Person() {
                   </View>
                 </View>
               ) : null}
-              <View style={{ gap: 10 }}>
-                <Row style={{ justifyContent: 'space-between' }}><H3>Gallery</H3><Muted>{t.photoCount} posts</Muted></Row>
-                <View style={styles.grid}>{t.pastPlaces.concat(t.pastPlaces).slice(0, 6).map((p, i) => <Art key={i} dest={p} seed={t.id + i} style={styles.cell} />)}</View>
-                <Muted style={{ fontSize: 12.5 }}>Photo and video posts arrive in the next build.</Muted>
-              </View>
+              {t.pastPlaces.length ? (
+                <View style={{ gap: 10 }}>
+                  <H3>Places</H3>
+                  <View style={styles.grid}>{t.pastPlaces.slice(0, 6).map((p, i) => <Art key={i} dest={p} seed={t.id + i} style={styles.cell} label={p} />)}</View>
+                </View>
+              ) : null}
             </>
           ) : (
             <View style={{ gap: 12 }}>
-              <Row style={{ justifyContent: 'space-between' }}><H3>Gallery</H3><Muted>{t.photoCount} posts</Muted></Row>
-              <View style={styles.grid}>
-                {Array.from({ length: 6 }).map((_, i) => <View key={i} style={[styles.cell, styles.lockCell]}><Feather name="lock" size={18} color={C.muted} /></View>)}
-              </View>
               <View style={[styles.card, { alignItems: 'center', gap: 6, paddingVertical: 22 }]}>
+                <Feather name="lock" size={20} color={C.muted} />
                 <H3>{t.firstName}’s profile is private</H3>
-                <Muted style={{ textAlign: 'center' }}>Prompts, gallery and trips unlock when {t.firstName} accepts your Sanchari request.</Muted>
+                <Muted style={{ textAlign: 'center' }}>Prompts, travel style and places unlock when {t.firstName} accepts your Sanchari request.</Muted>
               </View>
             </View>
           )}
 
           <Row style={{ justifyContent: 'center', gap: 24 }}>
-            <Text style={styles.link} onPress={() => { setMenu(true); setConfirmBlock(true); }} accessibilityRole="button">Block</Text>
-            <Text style={styles.link} onPress={() => setMsg('Report sent to the Sanchari team. Thanks for flagging it.')} accessibilityRole="button">Report</Text>
+            <Pressable onPress={() => { setMenu(true); setConfirmBlock(true); }} accessibilityRole="button" style={styles.linkBox} testID="block"><Text style={styles.link}>Block</Text></Pressable>
+            <Pressable onPress={() => setReporting(true)} accessibilityRole="button" style={styles.linkBox} testID="report"><Text style={styles.link}>Report</Text></Pressable>
           </Row>
         </View>
       </Animated.ScrollView>
@@ -174,24 +215,29 @@ export default function Person() {
             <Body style={{ color: C.inkSoft }}>They won't be able to find you or send you requests. They aren't told.</Body>
             <Row style={{ gap: 10 }}>
               <Button title="Cancel" kind="outline" onPress={() => { setConfirmBlock(false); setMenu(false); }} style={{ flex: 1 }} />
-              <Button title="Block" kind="danger" onPress={() => { setMenu(false); store.block(t.id); router.replace('/people'); }} style={{ flex: 1 }} />
+              <Button title="Block" kind="danger" onPress={doBlock} loading={busy === 'block'} style={{ flex: 1 }} testID="confirm-block" />
             </Row>
           </>
         ) : (
           <>
             <H2>{t.firstName}</H2>
-            {[
-              ['flag', 'Report', () => { setMenu(false); setMsg('Report sent to the Sanchari team. Thanks for flagging it.'); }],
+            {([
+              ['share', 'Share profile', share],
+              ['message-circle', 'Send on WhatsApp', () => { setMenu(false); openExternal(whatsappUrl(`Travel with ${t.firstName} on Sanchari: ${link}`)).then((ok) => { if (!ok) store.notify('Could not open WhatsApp.', 'error'); }); }],
+              ['copy', 'Copy link', async () => { setMenu(false); store.notify((await copyText(link)) ? 'Link copied.' : 'Could not copy. ' + link, 'info'); }],
+              ['flag', 'Report', () => { setMenu(false); setReporting(true); }],
               ['slash', 'Block', () => setConfirmBlock(true)],
-              ['share', 'Share profile', () => { setMenu(false); setMsg('Profile link copied.'); }],
-            ].map(([ic, l, fn]) => (
-              <Text key={l as string} onPress={fn as () => void} style={[styles.menuItem, l === 'Block' && { color: C.danger }]} accessibilityRole="button">
-                <Feather name={ic as 'flag'} size={16} color={l === 'Block' ? C.danger : C.ink} />{'   '}{l as string}
-              </Text>
+            ] as const).map(([ic, l, fn]) => (
+              <Pressable key={l} onPress={fn} style={styles.menuItem} accessibilityRole="button" testID={`menu-${ic}`}>
+                <Feather name={ic} size={16} color={l === 'Block' ? C.danger : C.ink} />
+                <Text style={[styles.menuText, l === 'Block' && { color: C.danger }]}>{l}</Text>
+              </Pressable>
             ))}
+            <Notice tone="info" text="Profiles open only for signed-in members, so a shared link asks people to join first." />
           </>
         )}
       </Sheet>
+      <ReportSheet visible={reporting} onClose={() => setReporting(false)} target={{ userId: t.id }} name={t.firstName} />
     </View>
   );
 }
@@ -213,10 +259,12 @@ const styles = StyleSheet.create({
   lockCell: { backgroundColor: C.surface2, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.line },
   msg: { flexDirection: 'row', gap: 8, backgroundColor: C.accentSoft, borderRadius: R.md, padding: 12, alignItems: 'flex-start' },
   msgText: { fontFamily: F.bodyMed, fontSize: 13.5, lineHeight: 19, color: C.accentInk, flex: 1 },
-  link: { fontFamily: F.bodySemi, fontSize: 14, color: C.danger, padding: 8 },
+  link: { fontFamily: F.bodySemi, fontSize: 14, color: C.danger },
+  linkBox: { minHeight: 44, minWidth: 44, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
   top: { position: 'absolute', top: 0, left: 0, right: 0 },
   stickyBg: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: 'rgba(247,245,243,0.97)', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.lineStrong },
   stickyTitle: { flex: 1, textAlign: 'center', fontFamily: F.display, fontSize: 17, letterSpacing: -0.5, color: C.ink },
   topInner: { flexDirection: 'row', alignItems: 'center', gap: 10, justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 12, maxWidth: MAX_W + 40, width: '100%', alignSelf: 'center' },
-  menuItem: { fontFamily: F.bodySemi, fontSize: 16, color: C.ink, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.lineStrong },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 50, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.lineStrong },
+  menuText: { fontFamily: F.bodySemi, fontSize: 16, color: C.ink },
 });

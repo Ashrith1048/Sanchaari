@@ -68,7 +68,8 @@ export default function SignIn() {
     const { error: e } = await supabase!.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' });
     setBusy(false);
     if (e) return setError('That code didn’t work. Check the latest email, or send a new code.');
-    router.replace(store.profile ? '/explore' : '/onboarding');
+    // The profile loads after the session arrives; the tabs wait for it and send new people to onboarding.
+    router.replace('/explore');
   };
 
   return (
@@ -113,12 +114,18 @@ export default function SignIn() {
           <Row key={t} style={{ gap: 10 }}><Feather name={ic as 'lock'} size={15} color={C.ink} /><Text style={styles.trustText}>{t}</Text></Row>
         ))}
       </View>
-      <Muted style={{ fontSize: 12.5 }}>18+ only. By continuing you agree to Sanchari’s community guidelines.</Muted>
+      <Muted style={{ fontSize: 12.5, lineHeight: 20 }}>
+        18+ only. By continuing you agree to Sanchari’s{' '}
+        <Text style={styles.legal} onPress={() => router.push('/terms')} accessibilityRole="link">Terms</Text>,{' '}
+        <Text style={styles.legal} onPress={() => router.push('/privacy')} accessibilityRole="link">Privacy policy</Text> and{' '}
+        <Text style={styles.legal} onPress={() => router.push('/guidelines')} accessibilityRole="link">Community guidelines</Text>.
+      </Muted>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  legal: { fontFamily: F.bodySemi, color: C.ink, textDecorationLine: 'underline' },
   step: { fontFamily: F.bodySemi, fontSize: 13, color: C.muted, width: 40, textAlign: 'right' },
   artRow: { flexDirection: 'row', justifyContent: 'center', marginTop: 10, height: 128 },
   artTile: { width: 92, height: 118, borderRadius: 16, marginHorizontal: -6, borderWidth: 3, borderColor: C.white },

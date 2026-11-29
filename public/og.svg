@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1C1A3A"/><stop offset="0.5" stop-color="#5A3466"/><stop offset="0.82" stop-color="#E8735A"/><stop offset="1" stop-color="#F4B544"/></linearGradient></defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <circle cx="900" cy="420" r="230" fill="#FFD27A" opacity="0.16"/><circle cx="900" cy="420" r="140" fill="#FFD27A"/>
+  <path d="M0,430 C190,350 340,390 500,330 S860,300 1200,350 L1200,630 L0,630Z" fill="#4A2E5C"/>
+  <path d="M0,500 C200,440 400,490 600,445 S960,420 1200,450 L1200,630 L0,630Z" fill="#17694F"/>
+  <path d="M330,630 C320,560 760,560 760,500 C760,455 560,465 590,420" stroke="#FFF4DE" stroke-width="18" fill="none" stroke-linecap="round" opacity="0.95"/>
+  <g transform="translate(72,64) scale(1.75)"><defs><linearGradient id="o" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1C1A3A"/><stop offset="0.45" stop-color="#5A3466"/><stop offset="0.78" stop-color="#E8735A"/><stop offset="1" stop-color="#F4B544"/></linearGradient><clipPath id="oc"><rect width="64" height="64" rx="18"/></clipPath></defs>
+  <g clip-path="url(#oc)"><rect width="64" height="64" fill="url(#o)"/>
+  <circle cx="12" cy="11" r="1.1" fill="#FFF4DE" opacity="0.8"/><circle cx="21" cy="7" r="0.8" fill="#FFF4DE" opacity="0.6"/><circle cx="8" cy="20" r="0.7" fill="#FFF4DE" opacity="0.5"/>
+  <circle cx="42" cy="27" r="14" fill="#FFD27A" opacity="0.22"/><circle cx="42" cy="27" r="9" fill="#FFD27A"/>
+  <path d="M0 38 C10 33 18 35 26 31 C34 27 44 31 52 28 C57 26 61 27 64 28 V64 H0 Z" fill="#4A2E5C"/><path d="M0 47 C10 42 20 46 30 42 C40 38 50 42 64 39 V64 H0 Z" fill="#17694F"/>
+  <path d="M18 64 C17 56 40 56 40 50 C40 45 28 46 30 40" stroke="#FFF4DE" stroke-width="4.2" fill="none" stroke-linecap="round"/></g></g>
+  <text x="206" y="146" font-family="Plus Jakarta Sans, Helvetica, Arial, sans-serif" font-weight="800" font-size="84" letter-spacing="-4" fill="#FFF4DE">Sanchari</text>
+  <text font-family="Plus Jakarta Sans, Helvetica, Arial, sans-serif" font-weight="800" font-size="56" letter-spacing="-2.5" fill="#fff">
+    <tspan x="72" y="262">Travel with people</tspan><tspan x="72" y="326">who travel like you.</tspan></text>
+  <text x="72" y="382" font-family="Plus Jakarta Sans, Helvetica, Arial, sans-serif" font-weight="500" font-size="26" fill="#FFF4DE">Weekend group trips from Bengaluru · verified hosts · 18+</text>
+</svg>
